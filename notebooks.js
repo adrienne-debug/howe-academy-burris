@@ -473,6 +473,54 @@
   };
 
   // Plain string (NOT a template with ${…}) so CSS braces stay literal.
+  // PK_DAILYFIT_START — three Pre-K daily-page fit problems found by measuring (her "Yes, fix them" 2026-11-24: one clean-up that
+  // makes each fit, measured across every look and switch setting, without changing a page that fits today). Each change below
+  // only acts when a page is too big — a page that fits lays out exactly as before (same place, same size, every element):
+  //  1. "How was today?" (the closing row, every look): on a day the "Look what I learned today!" chips need two lines (long
+  //     shape + colour words), the card ran 8–28 px below its row and the "high five" line was cut off (28 px = the original
+  //     three looks with all switches, a "pages to do today" strip, 22 and little q). Now the card's three gaps (6 / 11 / 7 px)
+  //     tighten first, and the row may take what it still needs from the spare room in the top cards.
+  //  2. The dinosaur family look prints its own 6-letter name at full size (52 px — every other look's rule: full size up to 5
+  //     letters, see pkKidName), so on a wide number day (20, 41–100) the two top cards ran 10–65 px past the right margin. Now
+  //     that name may give way to the width it has, and only then; any other name, or a renamed notebook, is untouched.
+  //  3. The construction family look keeps its original find-it card word for word (PK_FIT: T.legacyFindLayout), which is 12 px
+  //     taller than its row (33 px with a "pages to do today" strip), so "Trace My Name" ran under the drive-to-the-job-site strip.
+  //     Now that row may take the height it needs from the bottom row (the drawing box gives it up); the card itself is unchanged.
+  // juPageDaily hands its finished page to pkdfDaily (guarded), and the shared Pre-K sheet (JU_CSS, right below) takes PKDF_CSS — cut
+  // this block out and every notebook is byte for byte the old one. Test: test_prek_daily_fit.js.
+  var PKDF_CSS = "  .grid2.pkdf-grow { min-height:auto; }\n" +
+    "  .pkdf-rate > .slabel, .pkdf-rate > .recap-lab { margin-bottom:0; }\n  .pkdf-rate > .rate-faces { margin-top:0; }\n" +
+    "  .pkdf-gap { display:block; flex:1 1 0; min-height:0; }\n  .pkdf-name { container-type:inline-size; }\n";
+  // the dotted tracing font's width of each letter, in em (measured in Chrome at 100 px; a word is exactly the sum of its letters)
+  var PKDF_NT_EM = { A: .972, B: .8611, C: .98, D: .965, E: .87, F: .87, G: 1.0841, H: 1.03, I: .72, J: .9491, K: .8961, L: .84, M: 1.172,
+    N: 1.0191, O: 1.0541, P: .8511, Q: 1.0541, R: .8511, S: .8981, T: .93, U: 1.0461, V: .992, W: 1.2141, X: .885, Y: .885, Z: .905,
+    a: .84, b: .855, c: .8031, d: .855, e: .8211, f: .7141, g: .8481, h: .895, i: .6261, j: .6111, k: .7361, l: .60, m: 1.19, n: .895,
+    o: .8441, p: .855, q: .8531, r: .7281, s: .725, t: .65, u: .895, v: .7011, w: .8411, x: .685, y: .7041, z: .7181 };
+  function pkdfDaily(html, legacyCard) {
+    var out = html;
+    // 1. the closing row may grow into the top cards' spare room; its "How was today?" card's gaps become ones that only fill room
+    var rate = /<div class="grid2" style="flex:0\.82;">\n    <div class="card card-peach" style="display:flex;flex-direction:column;">\n      <div class="slabel">(How was today\?[^<]*)<\/div>\n      <div class="rate-faces">([\s\S]*?)\n      <\/div>\n      <div class="recap">\n        <div class="recap-lab">([^<]*)<\/div>\n        <div class="recap-chips">([\s\S]*?)\n        <\/div>\n      <\/div>\n/;
+    var gap = function (px) { return '      <i class="pkdf-gap" style="flex-grow:' + px + ';max-height:' + px + 'px;"></i>\n'; };
+    out = out.replace(rate, function (m, lab, faces, recapLab, chips) {
+      return '<div class="grid2 pkdf-grow" style="flex:0.82;">\n    <div class="card card-peach pkdf-rate" style="display:flex;flex-direction:column;">\n' +
+        '      <div class="slabel">' + lab + '</div>\n' + gap(6) + '      <div class="rate-faces">' + faces + '\n      </div>\n' + gap(11) +
+        '      <div class="recap-lab">' + recapLab + '</div>\n' + gap(7) + '      <div class="recap-chips">' + chips + '\n      </div>\n';
+    });
+    // 3. the original construction find-it card's row may take the height it needs from the bottom row
+    if (legacyCard) out = out.replace('<div class="grid2" style="flex:1.75;">', '<div class="grid2 pkdf-grow" style="flex:1.75;">');
+    // 2. a name printed above the size rule may give way to the width its card has (never wider than it prints today)
+    out = out.replace(/(<div class="card card-gold)(" style="flex-shrink:0;">\n        <div class="slabel">Trace My Name<\/div>\n        <div class="nt-trace" style="font-size:)(\d+)px(;color:[^;]*;letter-spacing:([^;]*);">)((?:#[A-Za-z])+)</,
+      function (m, a, b, size, c, ls, dots) {
+        var name = dots.replace(/#/g, ""), n = name.length, rule = n <= 5 ? 52 : Math.max(24, Math.floor(52 * 5 / n)), em = 0;
+        if (+size <= rule || !/^(0|\d*\.?\d+em)$/.test(ls)) return m;
+        for (var i = 0; i < n; i++) em += PKDF_NT_EM[name[i]];
+        em = (em + n * 2 * (parseFloat(ls) || 0)) * 0.999;   // letter-spacing counts twice a letter (the dot mark + the letter)
+        return a + ' pkdf-name' + b + 'min(' + size + 'px,calc(100cqi / ' + em.toFixed(4) + '))' + c + dots + '<';
+      });
+    return out;
+  }
+  // PK_DAILYFIT_END
+
   var JU_CSS = "" +
 "  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n" +
 "  :root {\n" +
@@ -625,6 +673,7 @@
 "  .recap-chips { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }\n" +
 "  .recap-chip { font-size:13px; font-weight:800; color:var(--ju-dark); background:white;\n" +
 "                border:1.5px solid var(--ju-light); border-radius:20px; padding:4px 12px; }\n" +
+  (typeof PKDF_CSS === "string" ? PKDF_CSS : "") +   // PK_DAILYFIT: the daily page's fit rules (the block sits right above this sheet)
 "  .abc-intro { display:flex; align-items:center; justify-content:space-between; gap:12px;\n" +
 "               background:var(--ju-gpale2); border:1.5px solid var(--ju-light); border-radius:12px;\n" +
 "               padding:7px 16px; flex-shrink:0; }\n" +
@@ -667,6 +716,16 @@
 "  .cover-dinos{ font-size:34px; margin-top:8px; letter-spacing:6px; }\n" +
 "  .cover-learn{ padding:14px 38px; flex-shrink:0; }\n" +
 "  .learn-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:7px; }\n" +
+  // PK_COVERFIT_START — her report 2026-11-24 (Pre-K cover): "the colors and the numbers little area is falling off … his shapes
+  // and his letters are so large. So those actually need to not extend to the right too much, but maybe go down". A 1fr track
+  // never shrinks below its content, so 19 shapes in one unwrapped row grew the left column to ~570 px and pushed Numbers and
+  // Colors past the page edge (CB_COVER_WEEK only wrapped when little letters / the Shapes Path were on). Now the two columns
+  // stay equal whatever the lists, and the shape and colour rows always wrap DOWN inside their own card; the draw box below
+  // (flex:1) gives up the height. A cover that already fit is unchanged.
+"  .learn-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }\n" +
+"  .learn-grid .learn-card > div { min-width:0; }\n" +
+"  .learn-grid .learn-val { flex-wrap:wrap; }\n" +
+  // PK_COVERFIT_END
 "  .learn-card { border-radius:12px; padding:9px 13px; display:flex; align-items:center; gap:10px; }\n" +
 "  .learn-ico  { font-size:25px; line-height:1; flex-shrink:0; }\n" +
 "  .learn-lab  { font-size:9px; font-weight:800; letter-spacing:0.1em; text-transform:uppercase; color:var(--ju-deep); }\n" +
@@ -1128,6 +1187,20 @@
     };
   }
 
+  // PK_WHITESHAPE_START — "too pale to see": relative luminance (the WCAG measure, 0 = black … 1 = white) of 0.70 or more,
+  // i.e. less than 1.4 : 1 against white paper. White #f3f4f6 is 0.90; the lightest colour any deck prints, Yellow #eab308, is
+  // 0.50 and keeps its colour. Reads #rgb, #rrggbb, rgb(…) and the word "white"; anything else is left alone.
+  function pkTooPale(c) {
+    var s = String(c == null ? "" : c).trim().toLowerCase(), m, rgb = null;
+    if (s === "white") rgb = [255, 255, 255];
+    else if ((m = /^#([0-9a-f]{3})$/.exec(s))) rgb = m[1].split("").map(function (h) { return parseInt(h + h, 16); });
+    else if ((m = /^#([0-9a-f]{6})$/.exec(s))) rgb = [0, 2, 4].map(function (k) { return parseInt(m[1].slice(k, k + 2), 16); });
+    else if ((m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(s))) rgb = [m[1], m[2], m[3]].map(Number);
+    if (!rgb) return false;
+    var lin = rgb.map(function (v) { v = Math.min(255, v) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] >= 0.70;
+  }
+  // PK_WHITESHAPE_END
   function juPageCover(weekNum, weekDates, cur, T, picks, lv) {
     T = T || JU_THEME;   // PREKTHEME: the theme's words + pictures; Julian's by default
     lv = lv || PK_LEVEL_OFF;   // PREKLEVEL: the kid's level switches
@@ -1143,6 +1216,12 @@
     var colorsx = colorList.concat(colorList);
     var shapes = shapeList.map(function (s, i) {
       var c = (colorsx[i] || ["", ""])[1];
+      // PK_WHITESHAPE_START — her yes 2026-11-24 ("Yes, fix it"): a shape that borrows White (#f3f4f6) from the colour list
+      // printed invisible on the pale Shapes card (the 10th shape for an 11-colour deck). A borrowed colour this light — by
+      // lightness, so a custom pale colour is caught too — is drawn in the look's ordinary outline colour instead, the one the
+      // daily page's "Color it" shape uses. Every other shape keeps its colour; the Colors card is not touched.
+      if (pkTooPale(c)) c = T.shapeStroke || "#6b5544";
+      // PK_WHITESHAPE_END
       return juSvgShape(s, { dashed: false, stroke: c, size: 22 });
     }).join(" ");
     var colorSwatches = colorList.map(function (pair) {
@@ -1401,7 +1480,7 @@
     var nameTrace = lv.nbLowercase ? juTrace(T.traceNameMixed, fit ? Math.min(44, T.traceSizeMixed || 52) : (T.traceSizeMixed || 52), null, "0.06em")
       : juTrace(T.traceName, fit ? Math.min(44, T.traceSize) : T.traceSize);
 
-    return '<div class="page-label">Daily Page — ' + cap(day) + '</div>\n<div class="page">\n' +
+    var pkdfPage = '<div class="page-label">Daily Page — ' + cap(day) + '</div>\n<div class="page">\n' +
       juHeader(T.eyebrow + " · Daily Notebook", T.dayTitle, T.daySub, cap(day), dateStr, badge) +
       '\n<div class="body">\n\n' +
       '  <div class="bookend bookend-start">\n' +
@@ -1487,6 +1566,7 @@
       '      <div class="draw-box">\n        <div class="star-spot">⭐ I did it!</div>\n' +
       '        <div class="draw-hint">✏️ draw what you liked best</div>\n      </div>\n    </div>\n  </div>\n\n</div>\n' +
       juFooter(T.footer, cap(day) + " · " + dateStr, T.emoji) + '\n</div>';
+    return typeof pkdfDaily === "function" ? pkdfDaily(pkdfPage, lv.nbFindIt && !fit) : pkdfPage;   // PK_DAILYFIT
   }
 
   // Julian's "Trace the path!" strip: his animal walks the dotted line to the egg.
@@ -1636,6 +1716,8 @@
     var curSum = coverWk ? curWk : curCover;
     var css = T.css + ((lv.nbFindIt && T.css.indexOf(".find-row {") < 0) ? PK_FIND_CSS : "") + ((lv.nbFindIt && !(T.legacyFindLayout && lv.nbLowercase)) ? PK_FIT_CSS : "");
     var P = Object.assign({}, T.P, { lowerFirst: !!lv.nbLowercase });   // little letters: the ABC cards show the little one big
+    var lnum = lntWeek(ctx, days);   // NBLADNUM: this week's Number thinking questions from the number ladder (one per school day in days), or null → nothing new prints
+    if (lnum) css += LNT_CSS_PK;   // NBLADNUM
 
     var parts = [juHtmlHead(weekNum, T.book, css, T.fonts)];
     parts.push(nbTag(ctx, juPageCover(weekNum, weekDates, curSum, T, picks, lv), "week", "Cover"));   // NBT_TODAY: each page's day + name (tablet only)
@@ -1649,6 +1731,7 @@
     var uT = UNIT_INSERT_THEMES[T.unitTheme];
     (ctx.units || []).forEach(function (ins) { nbTagUnit(ctx, ins, unitInsertPages(ins, weekNum, uT)).forEach(function (p) { parts.push(p); }); });
     spellNbPages(ctx, uT).forEach(function (p) { parts.push(nbTag(ctx, p, "week", "Spelling")); });   // 📝 SPELLPAGE
+    if (lnum) parts.push(nbTag(ctx, lntPkPage(weekNum, weekDates, lnum, P), "week", "Number thinking"));   // NBLADNUM: last in the book, so no page moves
     parts.push("</body>\n</html>");
     var student = parts.join("\n");
 
@@ -1656,6 +1739,7 @@
     var guide = (T.parent && pkSameLevel(lv, T.parentLevel || JU_LEVEL)) ? T.parent : pkPageParent;
     var parent = juHtmlHead(weekNum, T.guideTitle, css, T.fonts) + "\n" +
       guide(weekNum, weekDates, curSum, ctx.teachNotes || "", pkCountPicGuide(T, countPic), picks, lv) + "\n</body>\n</html>";   // NB_COUNTPIC
+    if (lnum) parent = parent.slice(0, parent.lastIndexOf("\n</body>")) + "\n" + lntPkAnswers(weekNum, weekDates, lnum, T) + "\n</body>\n</html>";   // NBLADNUM: the answers, last in the guide
 
     var out = { student: student, parent: parent };
     // the app persists this to notebookSettings/<kid>/letterCursor after a print, so the
@@ -1666,6 +1750,7 @@
     // JU_NUMBERS_AHEAD: same idea for numbers — notebookSettings/<kid>/numberCursor (see juNumberStart)
     if (wkInt > 0 && picks._numbers && numStart != null) out.numberCursor = { week: wkInt, from: numStart, adv: picks._numbers.adv };
     if (T.key) out.prekTheme = T.key;   // the app saves the cursors above for a themed kid too (index.html PREKTHEME_WIRE)
+    if (lnum && lnum.cursor) out.numberLadderCursor = lnum.cursor;   // NBLADNUM: the app saves it (the number ladder's cur) after a print
     return out;
   }
   function generateJulian(ctx) { return generatePreK(ctx, JU_THEME, JU_LEVEL, "julian"); }
@@ -2226,7 +2311,7 @@
       : g ? (g.looks || []).slice()
       : [{ key: "", label: "📓 Starter" }].concat(opt.isPreK || sp ? prekLooks : []);
     return {
-      looks: looks, current: sp ? sp.key : ((looks[0] || {}).key || ""),
+      looks: looks, current: sp ? sp.key : (g && g.lookOf) ? g.lookOf(opt) : ((looks[0] || {}).key || ""),   // LU_LOOKA: a notebook with colour sets says which is on
       prek: !!sp, levels: sp ? PK_LEVELS.map(function (d) { return Object.assign({ on: !!sp.L[d.key] }, d); }) : null,
       extraPages: EXTRA_PAGE_CATALOG[kid] || (sp ? PREK_EXTRA_PAGES : [])
     };
@@ -2349,8 +2434,8 @@
   // it on for a child). The content is two static files beside the app — ladders/number_thinking.json (one question = one item)
   // and ladders/read_and_answer.json (one passage with all its questions = one item); index.html NBLADDER loads them lazily and
   // keeps each kid's place at notebookSettings/<kid>/ladders/<number|reading> = { on, lv, opt, cur }.
-  // Nothing here touches the DOM or Firebase. Only the 1st-grade notebook reads ctx.ladders (reading, NBLADREAD — slice 2);
-  // every other notebook prints what it printed before. Later slices put the other items on the pages.
+  // Nothing here touches the DOM or Firebase. Only the 1st-grade notebook reads ctx.ladders.reading (NBLADREAD — slice 2), and the
+  // Pre-K / K and 1st-grade notebooks ctx.ladders.number (slice 4, the block right after this one); every other notebook prints what it printed before. Later slices put the other items on the pages.
   //  • A ladder climbs: the items of the kid's level in order (`o`), then the next level in the ladder's own order. It never wraps
   //    and never starts over; past the last level → `end`.
   //  • The number ladder's 4th- and 6th-grade rungs are not in the file — they are the question banks Mom keeps on the Notebook
@@ -2524,7 +2609,8 @@
     if (!hi) { hi = lo; lo = null; }
     if (lo) for (var s = ord.indexOf(lo) + 1; s < ord.indexOf(hi); s++) { if (track.levels[ord[s]].bank) skipped.push(ord[s]); }
     if (!real(lv) && skipped.indexOf(lv) < 0) skipped.push(lv);
-    return { suggested: lv, lo: lo, hi: hi, skipped: skipped };
+    var pr = { suggested: lv, lo: lo, hi: hi, skipped: skipped };
+    return (typeof ladPlace3Pair === "function") ? ladPlace3Pair(track, pr) : pr;   // 📏 NBLADPLACE3: + the level above (up) and the list (levels)
   }
   function ladEsc(v) { return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   var LAD_LETTERS = "ABCDEFGH";
@@ -2582,6 +2668,7 @@
   function ladAnsText(c, ans, tok) { var i = LAD_LETTERS.indexOf(String(ans || "")); return (i >= 0 && Array.isArray(c) && c[i] != null) ? ladChoiceWord(c[i], tok) : ""; }
   // How to choose, for the parent sheet: hi is the harder of the two; the rung just below hi may be a bank (not in this check).
   function ladRuleLines(track, pr, partWord) {
+    if (pr.up && typeof ladPlace3Rules === "function") return ladPlace3Rules(track, pr, partWord);   // 📏 NBLADPLACE3: three parts
     var L = function (k) { return track.levels[k].label; };
     var ord = track.order, belowHi = ord[ord.indexOf(pr.hi) - 1], lines = [];
     var name = function (k) { return track.levels[k].bank ? "the " + ladWord(k).replace(" grade", "-grade") + " question bank" : L(k); };
@@ -2598,14 +2685,94 @@
     if (pr.skipped.length) out.push(pr.skipped.map(function (k) { return ladWord(k); }).join(" and ") + " " + (pr.skipped.length > 1 ? "are" : "is") +
       " the question bank on the Notebook tab, not part of this ladder — so this check uses the nearest levels: " + track.levels[pr.lo || pr.hi].label + (pr.lo ? " and " + track.levels[pr.hi].label : "") + ".");
     if (pr.lo && pr.suggested === pr.lo) out.push(track.levels[pr.lo].label + " is the first level, so this check pairs it with the one above.");
+    return (typeof ladPlace3Note === "function") ? ladPlace3Note(track, pr, out) : out;   // 📏 NBLADPLACE3: three levels named; the last level says so
+  }
+  // NBLADPLACE3_START — 📏 the placement check covers THREE levels (her words 2026-11-24: her 1st grader "could have maybe did
+  // the second grade placement… when you click the placement test, it does the placement test for that grade, like the one
+  // above it, one below it"; asked "three levels?" → "Yes, three levels"). Part 1 = the level below, Part 2 = the picked level,
+  // Part 3 = the level above. The very first level (it + the one above) and the very last (the one below + it) have only two
+  // to show, so they stay two; a picked bank rung stays as before (the real levels either side of it, two parts). A bank rung
+  // is never printed: the nearest real level stands in and the grown-up's page names the rung passed over. Still writes
+  // nothing and never moves the kid's level or place. Outside this block only typeof-guarded calls use it, so the tree with
+  // the block cut out prints exactly the two-level check it printed before.
+  //  • placementPair keeps its shape { suggested, lo, hi, skipped } (lo/hi = the same two levels as before) and gains
+  //    up (the level above, or null when the check stays two) and levels ([lo, hi, up] without the empties, in print order);
+  //    skipped also names a bank rung between hi and up.
+  //  • Pages: a Pre-K / K check of three parts is 9 questions — more than a sheet holds with its pictures — so Parts 1–2 go on
+  //    the first sheet and Part 3 on a second (split by part, never mid-question; Name/Date on the first sheet only). Reading:
+  //    1st- and 2nd-grade passages share a sheet as before; every other passage has a sheet of its own.
+  function ladPlace3Real(track, k) { var L = track.levels[k]; return !!(L && !L.bank && L.items.length); }
+  function ladPlace3Banks(track, a, b) {   // the bank rungs strictly between levels a and b
+    var ord = track.order, out = [];
+    for (var i = ord.indexOf(a) + 1; i < ord.indexOf(b); i++) { if (track.levels[ord[i]].bank) out.push(ord[i]); }
     return out;
   }
+  function ladPlace3Pair(track, pr) {
+    var ord = track.order, up = null;
+    if (pr.lo && pr.hi === pr.suggested) {   // a real picked level with one below it: find the next real level above
+      for (var a = ord.indexOf(pr.hi) + 1; a < ord.length; a++) { if (ladPlace3Real(track, ord[a])) { up = ord[a]; break; } }
+    }
+    var skipped = pr.skipped.concat(up ? ladPlace3Banks(track, pr.hi, up) : []);
+    return { suggested: pr.suggested, lo: pr.lo, hi: pr.hi, skipped: skipped, up: up, levels: [pr.lo, pr.hi, up].filter(Boolean) };
+  }
+  function ladPlace3BankName(k) { return "the " + ladWord(k).replace(" grade", "-grade") + " question bank"; }
+  // NBLADPLACE_BANK_START — 📏 a bank rung between the picked level and the level above (number ladder: picked 3rd → the 4th-grade
+  // bank between Part 2 and Part 3; picked 5th → the 6th-grade bank). Comfortable on Part 2 but a struggle on Part 3 now sends the
+  // child to that bank, said outright, in the same words the "struggle on Part 2" line already uses for a bank below (her pick
+  // 2026-11-24, asked "keep → 3rd grade, or say the bank?" → "Say the 4th bank"). Replaces the old "→ 3rd grade (the 4th-grade
+  // question bank on the Notebook tab comes right after it)" line; every other line is unchanged. Grown-up page only — the
+  // child's sheets don't change. The builder doesn't know whether this child has a question bank (the app only lets a bank
+  // rung be picked for a kid who has one); like the "below" line, it names the bank anyway.
+  function ladPlaceBankMid(w, upB) {
+    return "Comfortable on " + w + " 2, but " + w + " 3 is a struggle → " + ladPlace3BankName(upB[0]) + " (it lives on the Notebook tab, so it isn’t in this check).";
+  }
+  // NBLADPLACE_BANK_END
+  // How to choose, three parts: Part 3 comfortable → the level above; Part 2 comfortable but Part 3 a struggle → the picked
+  // level; a struggle on Part 2 → the level below (or the bank rung between, then the level below on a struggle with Part 1).
+  function ladPlace3Rules(track, pr, w) {
+    var L = function (k) { return track.levels[k].label; };
+    var upB = ladPlace3Banks(track, pr.hi, pr.up), loB = ladPlace3Banks(track, pr.lo, pr.hi), lines = [];
+    lines.push("Comfortable and mostly right on " + w + " 3 → " + L(pr.up) + ".");
+    var bankMid = (upB.length && typeof ladPlaceBankMid === "function") ? ladPlaceBankMid(w, upB) : null;   // 📏 NBLADPLACE_BANK: a bank between Part 2 and Part 3 → name the bank
+    lines.push(bankMid || ("Comfortable on " + w + " 2, but " + w + " 3 is a struggle → " + L(pr.hi) +
+      (upB.length ? " (" + ladPlace3BankName(upB[0]) + " on the Notebook tab comes right after it)" : "") + "."));
+    if (loB.length) {
+      lines.push("A struggle on " + w + " 2 → " + ladPlace3BankName(loB[loB.length - 1]) + " (it lives on the Notebook tab, so it isn’t in this check).");
+      lines.push("A struggle on " + w + " 1 too → " + L(pr.lo) + ".");
+    } else lines.push("A struggle on " + w + " 2 → " + L(pr.lo) + ".");
+    return lines;
+  }
+  function ladPlace3Note(track, pr, out) {
+    var lab = function (k) { return track.levels[k].label; };
+    if (pr.up) {
+      if (!pr.skipped.length) return out;
+      var ls = pr.levels.map(lab);
+      return [pr.skipped.map(function (k) { return ladWord(k); }).join(" and ") + (pr.skipped.length > 1 ? " are question banks" : " is the question bank") +
+        " on the Notebook tab, not part of this ladder — so this check uses the nearest levels: " + ls.slice(0, -1).join(", ") + " and " + ls[ls.length - 1] + "."];
+    }
+    if (pr.lo && pr.hi === pr.suggested) return out.concat([lab(pr.hi) + " is the last level, so this check pairs it with the one below."]);
+    return out;
+  }
+  function ladPlace3ReadGroups(ps) {   // [[passage index…] per sheet]: 1st/2nd-grade passages share a sheet, the rest one each
+    var g = [];
+    ps.forEach(function (x, i) {
+      var big = x.lv === "g1" || x.lv === "g2", last = g[g.length - 1];
+      if (big && last && last.big) last.ix.push(i); else g.push({ big: big, ix: [i] });
+    });
+    return g.map(function (x) { return x.ix; });
+  }
+  function ladPlace3NumGroups(parts) {   // [[part index…] per sheet]
+    var all = parts.map(function (x, i) { return i; });
+    if (parts.length < 3 || !parts.some(function (x) { return LAD_GROWN[x.lv]; })) return [all];
+    return [all.slice(0, 2), all.slice(2)];
+  }
+  // NBLADPLACE3_END
   // The pages: { child:[page html], parent:[page html], pair } or null. opts = { lv (the suggested level), kidName }.
   function ladderPlacementPages(kind, data, opts) {
     opts = opts || {};
     var track = ladTrack(kind, data), pr = track ? ladderPlacementPair(track, opts.lv) : null;
     if (!pr) return null;
-    var lvs = [pr.lo, pr.hi].filter(Boolean), kidName = opts.kidName || "", child = [], parent = [];
+    var lvs = (pr.levels || [pr.lo, pr.hi]).filter(Boolean), kidName = opts.kidName || "", child = [], parent = [];
     var nameLine = '<div class="lp-line"><span>Name</span><span>Date</span></div>';
     var parentTop = function (title) {
       return '<div class="page lp-parent">' + ladHead(title + " — for the grown-up", kidName, false) +
@@ -2622,7 +2789,9 @@
           x.p.q.map(function (q) { qn++; return '<div class="lp-q"><div class="lp-stem">' + qn + '. ' + ladEsc(q.text) + '</div>' + ladChoices(q.c, false) + '</div>'; }).join("") + '</div>';
       };
       var how = '<div class="lp-how">Read each passage by yourself. Then read each question and circle the letter of the best answer.</div>';
-      if (small) child.push('<div class="page lp-child">' + ladHead("Reading check", kidName, false) + nameLine + how + ps.map(psgHtml).join("") + '</div>');
+      var rg = (typeof ladPlace3ReadGroups === "function") ? ladPlace3ReadGroups(ps) : null;   // 📏 NBLADPLACE3: which passages share a sheet
+      if (rg) rg.forEach(function (ix, gi) { child.push('<div class="page lp-child">' + ladHead("Reading check" + (rg.length > 1 ? " — " + (gi + 1) + " of " + rg.length : ""), kidName, false) + (gi === 0 ? nameLine + how : "") + ix.map(function (i) { return psgHtml(ps[i], i); }).join("") + '</div>'); });
+      else if (small) child.push('<div class="page lp-child">' + ladHead("Reading check", kidName, false) + nameLine + how + ps.map(psgHtml).join("") + '</div>');
       else ps.forEach(function (x, idx) { child.push('<div class="page lp-child">' + ladHead("Reading check" + (ps.length > 1 ? " — " + (idx + 1) + " of " + ps.length : ""), kidName, false) + (idx === 0 ? nameLine + how : "") + psgHtml(x, idx) + '</div>'); });
       parent.push(parentTop("Reading check") +
         ladPairNote(track, pr).map(function (s) { return '<p class="lp-rule">' + ladEsc(s) + '</p>'; }).join("") +
@@ -2635,7 +2804,7 @@
       var grown = lvs.some(function (k) { return LAD_GROWN[k]; });
       var parts = lvs.map(function (k) { return { lv: k, qs: ladList(track, k, false).slice(0, 3) }; });
       var qn = 0;
-      var body = parts.map(function (x, idx) {
+      var partHtml = parts.map(function (x, idx) {
         var big = LAD_GROWN[x.lv] || x.lv === "g1" || x.lv === "g2";
         return '<div class="' + (big ? "lp-big" : "") + '">' + (parts.length > 1 ? '<div class="lp-part">Part ' + (idx + 1) + (LAD_GROWN[x.lv] ? ' — a grown-up reads each one aloud' : '') + '</div>' : '') +
           x.qs.map(function (q) {
@@ -2646,9 +2815,16 @@
             return '<div class="lp-q"><div class="lp-stem">' + qn + '.</div>' + lines +
               (LAD_GROWN[x.lv] && q.say ? '<div class="lp-say">Read aloud: “' + ladEsc(q.say) + '”</div>' : '') + ladChoices(q.c, !!LAD_GROWN[x.lv]) + '</div>';
           }).join("") + '</div>';
-      }).join("");
-      child.push('<div class="page lp-child">' + ladHead("Number check", kidName, grown) + nameLine +
-        '<div class="lp-how">' + (grown ? ((typeof LADPIC_HOW === "string" && body.indexOf("lp-pq") >= 0) ? LADPIC_HOW : "A grown-up reads each question aloud. Circle the letter of the answer.") : "Find what comes next or what is missing. Circle the letter of the answer.") + '</div>' + body + '</div>');
+      }), body = partHtml.join("");
+      var howOf = function (grown, body) {
+        return '<div class="lp-how">' + (grown ? ((typeof LADPIC_HOW === "string" && body.indexOf("lp-pq") >= 0) ? LADPIC_HOW : "A grown-up reads each question aloud. Circle the letter of the answer.") : "Find what comes next or what is missing. Circle the letter of the answer.") + '</div>';
+      };
+      var ng = (typeof ladPlace3NumGroups === "function") ? ladPlace3NumGroups(parts) : null;   // 📏 NBLADPLACE3: parts per sheet
+      if (ng && ng.length > 1) ng.forEach(function (ix, gi) {
+        var pb = ix.map(function (i) { return partHtml[i]; }).join(""), pgGrown = ix.some(function (i) { return LAD_GROWN[parts[i].lv]; });
+        child.push('<div class="page lp-child">' + ladHead("Number check — " + (gi + 1) + " of " + ng.length, kidName, pgGrown) + (gi === 0 ? nameLine + howOf(pgGrown, pb) : "") + pb + '</div>');
+      });
+      else child.push('<div class="page lp-child">' + ladHead("Number check", kidName, grown) + nameLine + howOf(grown, body) + body + '</div>');
       qn = 0;
       parent.push(parentTop("Number check") +
         ladPairNote(track, pr).map(function (s) { return '<p class="lp-rule">' + ladEsc(s) + '</p>'; }).join("") +
@@ -2924,8 +3100,18 @@
     } else if (as === "dots" || as === "blocks") {
       var n = lpInt(s, 0, 20);
       if (n == null) return null;
-      var d = lpGridDims(Math.max(mx || n, 1)), cell = Math.min(px * 0.86 / d.c, px * 0.86 / d.r, px * 0.3);
-      out = lpGridIn(n, as, 0, 0, px, px, cell);
+      var d = lpGridDims(Math.max(mx || n, 1)), cell;
+      // NBLADPIC_NUM_START — 🔢 the numeral under each counted choice (her pick 2026-11-24, asked "pictures only, or a numeral
+      // under each picture?": "Add the numeral"). Every Pre-K / K amount choice (grow: dots or blocks; trains: dots) keeps its
+      // marks and gains the numeral for ITS OWN amount, inside the same square — the marks move up into the top part, the
+      // numeral sits under them (as "this side" sits under the left/right pictures). The square, the frame and the mark cell
+      // (from the largest choice, mx) are the same for every choice of the question, so the numeral never marks the right one.
+      // Only the small counts (≤ 3 across) lose a little mark size: cell 22.9 → 19.2 px at an 80 px choice; 4 and more keep
+      // the old cell. The numeral comes before the marks in the svg (the marks group stays last, as tests read it).
+      cell = Math.min(px * 0.86 / d.c, px * 0.6 / d.r, px * 0.24);
+      out = '<text class="nbl-num" x="' + lpF(px / 2) + '" y="' + lpF(px * 0.92) + '" text-anchor="middle" font-family="' + LP_FONT + '" font-size="' + lpF(px * 0.27) +
+        '" font-weight="700" fill="#1f2937">' + n + '</text>' + lpGridIn(n, as, 0, px * 0.03, px, px * 0.62, cell);
+      // NBLADPIC_NUM_END
     } else if (as === "numbers") {
       if (!/^[−-]?\d{1,4}$/.test(s)) return null;
       out = '<text x="' + lpF(px / 2) + '" y="' + lpF(px * 0.5) + '" dy="0.35em" text-anchor="middle" font-family="' + LP_FONT + '" font-size="' + lpF(px * (s.length >= 3 ? 0.4 : 0.54)) + '" font-weight="700" fill="#1f2937">' + s.replace("-", "−") + '</text>';
@@ -2984,6 +3170,262 @@
   NB_LADDERS.picture = ladPicture;
   // NBLADPIC_END
   // NBLADDER_END
+  // NBLADNUM_START — 🔢 "Number thinking" in the Pre-K / K notebooks and the 1st-grade notebook: slice 4 of the notebook ladders
+  // (notebooks study, her words 2026-11-23/24: "Build it"; number questions "5 a week"; the harder stage off unless she switches
+  // it on; Pre-K and K "done with a grown-up who reads the Read aloud line"; a notebook is "a fun warm-up done mostly alone"
+  // that works printed AND on a tablet, and never shows or hints the answer). The ladder engine (HoweNotebooks.ladders) picks the
+  // week's questions; index.html hands them in as ctx.ladders.number = { on, ready, next, … }. This block puts them on paper:
+  //  • ONE page of its own, "Number thinking", after the week's other pages (Pre-K / K: last in the book; 1st grade: after the
+  //    Read and answer pages, before the paper dolls, so every day/back pair keeps its sheet). On the tablet it is an any-time
+  //    page of the week (nbTag "week"). A question a school day was measured and doesn't fit the daily pages (see the report).
+  //  • each question drawn with ladders.picture where it has a picture (the same size and frame for every choice, letters at the
+  //    corner, nothing marking the right one); plain words otherwise. Pre-K / K questions (LAD_GROWN) are done with a grown-up:
+  //    the page says "with a grown-up" and prints each "Read aloud: …" line, as the placement sheet does. From 1st grade the child
+  //    reads it alone: a number line or puzzle prints as it is (parts and pairs keep it, with the picture beside), and a picture
+  //    whose words would give it away ("about how many dots? (picture: 45 dots…)") prints its short spoken question instead.
+  //  • the answers — the right letter, the right choice's words, the rule, and the plain words for each picture — go on a
+  //    grown-up page only: a Companion page of their own in the 1st-grade notebook (like the reading answers), a page at the end
+  //    of the Grown-Up Guide in a Pre-K / K notebook.
+  //  • the place the week took goes back to the app as out.numberLadderCursor (the engine's { week, lv, from, adv, opt }); the app
+  //    saves it (the number ladder's cur) after a print, PDF or tablet send, so next week picks up after these questions and the
+  //    same week built again is the same. (out.numberCursor is the Pre-K number card's own place — a different thing.)
+  // Off, not loaded yet, or nothing left on the ladder → nothing here runs and every page is byte for byte what it was.
+  var LNT_LETTERS = "ABCDEFGH";
+  // Picture sizes (px) on this page — measured in test_nb_ladnum.js: five Pre-K / K questions fit with room to spare in every look.
+  var LNT_PIC = { grown: { w: 360, h: 96, choice: 88, cellMax: 28 }, alone: { w: 330, h: 84, choice: 60, cellMax: 25 } };
+  // This week's questions: { items:[x], cursor, stop, end } — x is the engine's item { lv, label, i, num, of, id, item } — or null
+  // when nothing should print. A question of the wrong shape, or a picture that can't be drawn where its words would give the
+  // answer away → print none rather than a broken or hinting page.
+  function lntWeek(ctx, days) {
+    var r = ctx && ctx.ladders && ctx.ladders.number;
+    if (!r || r.on !== true || !r.ready || !r.next || !Array.isArray(r.next.items) || !r.next.items.length) return null;
+    r = lntDays(r, days); if (!r) return null;   // NBLADNUM_DAYS: one question per school day of the week being built
+    var items = r.next.items.filter(function (x) { return x && x.item && x.item.text && Array.isArray(x.item.c) && x.item.c.length >= 2 && x.item.c.length <= LNT_LETTERS.length; });
+    if (items.length !== r.next.items.length) return null;
+    if (items.some(function (x) { return lntUnsafe(x); })) return null;
+    return { items: items, cursor: r.next.cursor ? Object.assign({}, r.next.cursor) : null, stop: r.next.stop || null, end: !!r.next.end };
+  }
+  // NBLADNUM_DAYS_START — one question for each school day (her pick 2026-11-24, asked "on a 3-day week, all five or one per school
+  // day?": "One per school day" — a 3-day week prints three and the ladder moves on more slowly). The app still asks the engine for
+  // the most a week can hold (perWeek.number, 5); this cuts that list to the notebook's own school days — the SAME list its daily
+  // pages print from (Pre-K / K: the week's dated days, after the "skip no-school days" switch; 1st grade: the week's days) — so
+  // the count is never more than 5, never fewer than 1 when the page prints, and a week with no school days prints nothing and
+  // saves no place (a reprint included). The cut is exactly what the engine gives when asked for that many (the same items, stop
+  // and end; cursor.adv = how many printed), so the place moves on by exactly the number printed.
+  // A reprint of the week already saved (the saved cursor's week, level and first question) prints the count it printed the first
+  // time (cursor.adv), even if the week's school days changed since. Before its first build (Print / Look, PDF, tablet send — each
+  // saves the place) a week just follows its days as they are when it is built.
+  // A full week (5 days) and a reprint of a five → r unchanged, so the page is byte for byte what it was.
+  var LNT_MOST = 5;   // the most a week holds — the engine's perWeek.number, the count the app asks it for
+  function lntDays(r, days) {
+    var max = LNT_MOST, nx = r.next, c = r.cur, nc = nx.cursor, k = Array.isArray(days) ? days.length : max;
+    if (!k) return null;   // no school days at all (no daily pages) → no page, even on a reprint, and no place saved
+    if (c && typeof c === "object" && nc && ladInt(c.week) === nc.week && c.lv === nc.lv && ladInt(c.from) === nc.from && ladInt(c.adv) >= 0) k = ladInt(c.adv);   // a reprint
+    k = Math.max(0, Math.min(max, k));
+    if (!k) return null;
+    if (k >= max) return r;
+    var items = nx.items.slice(0, k), short = nx.items.length < k;
+    return Object.assign({}, r, { next: Object.assign({}, nx, { items: items, stop: (short && nx.stop) || null, end: !!(short && nx.end),
+      cursor: nc ? Object.assign({}, nc, { adv: items.length }) : null }) });
+  }
+  // NBLADNUM_DAYS_END
+  function lntGrown(x) { return !!LAD_GROWN[x.lv]; }
+  // The picture (NBLADPIC — typeof-guarded like the placement sheet's call sites, so that block can be cut out on its own), or null.
+  function lntPic(x) { return (x.item && x.item.pic && typeof ladPicture === "function") ? ladPicture(x.item, lntGrown(x) ? LNT_PIC.grown : LNT_PIC.alone) : null; }
+  // Do the question's plain words belong on the grown-up page? Pre-K / K: always (they describe the picture). From 1st grade: yes,
+  // except number puzzles and pairs, whose numbers ARE the question (NBLADPIC's LADPIC_OWN_TEXT).
+  function lntMoved(x) {
+    var p = x.item && x.item.pic, own = (typeof LADPIC_OWN_TEXT === "object" && LADPIC_OWN_TEXT) || { parts: 1, pairs: 1 };
+    return !!(p && typeof p === "object") && (lntGrown(x) || !Object.prototype.hasOwnProperty.call(own, p.kind));
+  }
+  // A child-alone question whose plain words would give the answer away ("… 45 dots …") can't print without its picture.
+  function lntUnsafe(x) { return !lntGrown(x) && lntMoved(x) && !lntPic(x); }
+  // A number line / puzzle line: the first "?" is the empty box to fill (the rest of the line as written).
+  function lntLine(s) {
+    s = ladEsc(s);
+    var k = s.indexOf("?");
+    return '<div class="lnt-line">' + (k < 0 ? s : s.slice(0, k) + '<span class="lnt-box">?</span>' + s.slice(k + 1)) + '</div>';
+  }
+  // One question, child's page. n = 1…5. Same markup for every choice; nothing marks the right one.
+  function lntQ(x, n) {
+    var q = x.item, grown = lntGrown(x), P = lntPic(x), head = "", body;
+    if (grown) head = q.say ? '<span class="lnt-say">Read aloud: “' + ladEsc(q.say) + '”</span>' : '';
+    else if (P && lntMoved(x)) head = '<span class="lnt-ask">' + ladEsc(q.say || "") + '</span>';
+    var lines = (P && lntMoved(x)) ? "" : String(q.text || "").split(" / ").map(lntLine).join("");
+    var top = head ? '<div class="lnt-top"><span class="lnt-n">' + n + '</span>' + head + '</div>'   // no spoken line → the number line sits beside the number
+      : '<div class="lnt-top lnt-top-l"><span class="lnt-n">' + n + '</span><div class="lnt-lines">' + lines + '</div></div>';
+    if (!head) lines = "";
+    if (P) body = (lines ? '<div class="lnt-lines lnt-under">' + lines + '</div>' : '') +
+      '<div class="lnt-row"><div class="lnt-pic">' + P.pic + '</div><div class="lnt-pcs">' +
+      P.choices.map(function (s, i) { return '<span class="lnt-pc"><span class="lnt-l">' + LNT_LETTERS.charAt(i) + '</span>' + s + '</span>'; }).join("") + '</div></div>';
+    else body = (lines ? '<div class="lnt-lines lnt-under">' + lines + '</div>' : '') + '<div class="lnt-cs">' +
+      q.c.map(function (c, i) { return '<span class="lnt-c"><span class="lnt-l">' + LNT_LETTERS.charAt(i) + '</span>' + ladEsc(ladChoiceWord(c, grown)) + '</span>'; }).join("") + '</div>';
+    return '<div class="lnt-q">' + top + body + '</div>';
+  }
+  // Where the week sits on the ladder: "1st grade · questions 6–10 of 60" (a week that climbs a level names both).
+  function lntSpan(w) {
+    var runs = [];
+    w.items.forEach(function (x) { var r = runs[runs.length - 1]; if (r && r.lv === x.lv) r.b = x.num; else runs.push({ lv: x.lv, label: x.label, a: x.num, b: x.num, of: x.of }); });
+    return runs.map(function (r) { return ladEsc(r.label) + " · question" + (r.a === r.b ? " " + r.a : "s " + r.a + "–" + r.b) + " of " + r.of; }).join(" · then ");
+  }
+  function lntAnyGrown(w) { return w.items.some(lntGrown); }
+  var LNT_HOW_GROWN = "A grown-up reads each question aloud. Circle the answer — the picture or its letter.";
+  var LNT_HOW_ALONE = "Read each one. Find what comes next or what is missing. Circle the letter of the answer.";
+  function lntQs(w) {
+    return '  <div class="lnt-how">🔢 ' + (lntAnyGrown(w) ? LNT_HOW_GROWN : LNT_HOW_ALONE) + '</div>\n' +
+      '  <div class="lnt-qs">' + w.items.map(function (x, i) { return lntQ(x, i + 1); }).join("\n") + '</div>\n';
+  }
+  // The grown-up's rows: the right letter + its words, the rule, and the picture's plain words when they left the child's page.
+  function lntKeyRows(w, row) {
+    return w.items.map(function (x, i) {
+      var q = x.item, grown = lntGrown(x), moved = !!lntPic(x) && lntMoved(x);
+      return row(i + 1, ladEsc(q.ans) + ' — ' + ladEsc(ladAnsText(q.c, q.ans, grown)), ladEsc(q.rule || ""), moved ? ladEsc(q.text || "") : "", ladEsc(x.label) + " · " + x.num + " of " + x.of);
+    }).join("\n");
+  }
+  function lntTail(w) {
+    var s = "Next week picks up right after these questions.";
+    if (w.stop) s = "After these, the ladder reaches the " + ladEsc(ladWord(w.stop.lv).replace(" grade", "-grade")) + " question bank (on the Notebook tab) and stops; pick the next level on the Ladders card when the bank is done.";
+    else if (w.end) s = "These are the last questions on the ladder.";
+    return "From the number ladder on the Notebook tab (the Ladders card): the level is set there. " + s;
+  }
+  // The page's look: one stylesheet, each notebook's own colours (Pre-K looks: --ju-*; the 1st-grade notebook: --lu-*).
+  function lntCss(c) {
+    return "\n  /* NBLADNUM — Number thinking */\n" +
+      "  .lnt-body { gap:10px; padding-top:10px; }\n" +
+      "  .lnt-how { flex-shrink:0; font-size:14px; font-weight:800; color:" + c.dark + "; background:" + c.pale + "; border:1.5px solid " + c.light + "; border-radius:9px; padding:6px 14px; line-height:1.35; }\n" +
+      "  .lnt-qs { display:flex; flex-direction:column; gap:9px; }\n" +
+      "  .lnt-q { flex-shrink:0; background:#fff; border:1.5px solid " + c.light + "; border-radius:12px; padding:7px 14px 10px; }\n" +
+      "  .lnt-top { display:flex; align-items:center; gap:10px; min-height:26px; }\n" +
+      "  .lnt-n { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:50%; background:" + c.num + "; color:#fff; font-size:14px; font-weight:800; }\n" +
+      "  .lnt-say { font-size:13px; font-style:italic; font-weight:700; color:#92400e; line-height:1.3; }\n" +
+      "  .lnt-ask { font-size:16px; font-weight:800; color:var(--ink); line-height:1.3; }\n" +
+      "  .lnt-top-l { align-items:flex-start; }\n" +
+      "  .lnt-top-l .lnt-n { margin-top:3px; }\n" +
+      "  .lnt-under { margin:4px 0 0 36px; }\n" +
+      "  .lnt-line { font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:21px; font-weight:700; color:var(--ink); white-space:pre-wrap; line-height:1.45; }\n" +
+      "  .lnt-box { display:inline-block; min-width:1.5em; text-align:center; border:2px dashed #4b5563; border-radius:6px; line-height:1.15; color:#6b7280; }\n" +
+      "  .lnt-row { display:flex; align-items:center; gap:18px; margin:7px 0 0 36px; }\n" +
+      "  .lnt-pic { flex:1 1 auto; min-width:0; display:flex; align-items:center; }\n" +
+      "  .lnt-pcs { flex:none; display:flex; gap:14px; }\n" +
+      "  .lnt-pc { position:relative; display:block; border:2px solid #9ca3af; border-radius:12px; padding:3px; line-height:0; background:#fff; }\n" +
+      "  .lnt-l { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; width:22px; height:22px; border:2px solid " + c.mid + "; border-radius:50%; background:#fff; color:" + c.dark + "; font-size:12px; font-weight:800; line-height:1; }\n" +
+      "  .lnt-pc .lnt-l { position:absolute; top:-9px; left:-9px; }\n" +
+      "  .lnt-cs { display:flex; flex-wrap:wrap; gap:6px 30px; margin:7px 0 0 36px; }\n" +
+      "  .lnt-c { display:inline-flex; align-items:center; gap:8px; font-size:19px; font-weight:700; color:var(--ink); line-height:1.3; }\n" +
+      "  .lnt-svg, .lnt-q .nbl-svg { display:block; }\n" +
+      "  .lnt-grown { display:inline-block; font-size:11px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; background:#fef3c7; color:#92400e; border:1.5px solid #fcd34d; border-radius:20px; padding:2px 10px; }\n" +
+      "  .lnt-key { display:flex; gap:10px; align-items:flex-start; font-size:12px; line-height:1.45; padding:4px 0; border-bottom:1px solid #f0f0f0; }\n" +
+      "  .lnt-key:last-child { border-bottom:none; }\n" +
+      "  .lnt-key-n { flex-shrink:0; min-width:18px; font-weight:800; color:" + c.dark + "; }\n" +
+      "  .lnt-key-a { font-weight:800; color:" + c.dark + "; }\n" +
+      "  .lnt-key-r { color:var(--muted); }\n" +
+      "  .lnt-key-p { font-size:11px; color:var(--muted); }\n" +
+      "  .lnt-key-w { font-size:10px; color:var(--muted); white-space:nowrap; margin-left:auto; padding-left:8px; }\n";
+  }
+  var LNT_CSS_PK = lntCss({ dark: "var(--ju-deep)", mid: "var(--ju-mid)", pale: "var(--ju-pale)", light: "var(--ju-light)", num: "var(--ju-deep)" });
+  var LNT_CSS_LU = lntCss({ dark: "var(--lu-dark)", mid: "var(--lu-mid)", pale: "var(--lu-pale)", light: "var(--lu-light)", num: "var(--lu-pink)" });
+  // LU_LOOKA_START — the 1st-grade copy of this sheet takes its typed colours from the 1st-grade palette (LU_PAL tokens,
+  // painted with the rest of that notebook), so the Number thinking page and its Companion page follow the picked colour set:
+  // the amber "grown-up" tag and "say" line turn with the golds; white and the greys are colours every set keeps. The Pre-K
+  // copy (LNT_CSS_PK) is never touched.
+  var LU_LNT_TOK = { "#fff": "fff", "#92400e": "tagInk", "#fef3c7": "tagBg", "#fcd34d": "tagLine", "#4b5563": "boxLine", "#6b7280": "muted", "#9ca3af": "pcLine", "#f0f0f0": "rule" };
+  LNT_CSS_LU = LNT_CSS_LU.replace(/#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/gi, function (v) { return LU_LNT_TOK[v.toLowerCase()] ? "{{lu:" + LU_LNT_TOK[v.toLowerCase()] + "}}" : v; });
+  // LU_LOOKA_END
+  function lntKeyRow(n, ans, rule, pic, where) {
+    return '<div class="lnt-key"><span class="lnt-key-n">' + n + '.</span><div><span class="lnt-key-a">' + ans + '</span> <span class="lnt-key-r">— ' + rule + '</span>' +
+      (pic ? '<div class="lnt-key-p">the picture: ' + pic + '</div>' : '') + '</div><span class="lnt-key-w">' + where + '</span></div>';
+  }
+  // ── the Pre-K / K notebook (generatePreK — every look) ──  P = the look's page words (eyebrow, footer, emoji).
+  function lntPkPage(weekNum, weekDates, w, P) {
+    var grown = lntAnyGrown(w);
+    return '<div class="page-label">Number Thinking — Week ' + weekNum + '</div>\n<div class="page">\n' +
+      juHeader(P.eyebrow, "Number Thinking", grown ? "with a grown-up · look · think · circle" : "look · think · circle", "Week " + weekNum, weekDates, grown ? "🤝 With a grown-up" : "🔢 I can think!") +
+      '\n<div class="body lnt-body">\n' + lntQs(w) + '</div>\n' + juFooter(P.footer, weekDates, P.emoji) + '\n</div>';
+  }
+  // The grown-up's page, last in the Grown-Up Guide.
+  function lntPkAnswers(weekNum, weekDates, w, T) {
+    var grown = lntAnyGrown(w);
+    return '<div class="page-label">Grown-Up Guide — Number Thinking answers</div>\n<div class="page">\n' +
+      juHeader(T.eyebrow, "Number Thinking — answers", "for the grown-up · not for the child", "Week " + weekNum, weekDates, "💛 For Grown-Ups") +
+      '\n<div class="body lnt-body">\n' +
+      '  <div class="p-banner"><strong>' + (grown ? 'Sit together.' : 'Done alone.') + '</strong> ' +
+      (grown ? 'Read each question aloud (its “Read aloud” line is on the page) and let your child point to or circle an answer — the picture or its letter. '
+        : 'Your child reads each question and circles one letter — help with a word only if asked. ') +
+      'If an answer is off, look at the picture again together and let your child find it, rather than giving it.</div>\n' +
+      '  <div class="p-sec">\n    <div class="p-sec-h">The answers · ' + lntSpan(w) + '</div>\n    <div class="p-sec-b">\n' + lntKeyRows(w, lntKeyRow) + '\n    </div>\n  </div>\n' +
+      '  <div style="flex-shrink:0;font-size:10.5px;color:var(--muted);line-height:1.45;">' + lntTail(w) + '</div>\n' +
+      '</div>\n' + juFooter(T.P.footer, weekDates, T.emoji) + '\n</div>';
+  }
+  // ── the 1st-grade notebook (generateLucy) ──
+  function lntLuPage(wn, weekDates, w) {
+    var grown = lntAnyGrown(w);
+    return '<div class="page-label">Number Thinking — Week ' + wn + '</div>\n<div class="page">\n' +
+      luStdHeader("Number Thinking · " + ladEsc(w.items[0].label), "Number thinking", grown ? "with a grown-up · look · think · circle" : "look · think · circle", "Week " + wn, weekDates, grown ? "🤝 With a grown-up" : "🔢 I can think!") +
+      '\n<div class="body lnt-body">\n' + lntQs(w) + '</div>\n' + luFooter("Number Thinking", "Week " + wn + " · " + lntSpan(w)) + '\n</div>';
+  }
+  function lntLuCompanion(wn, weekDates, w) {
+    return '<div class="page-label">Teaching Companion — Number Thinking · answers</div>\n<div class="page">\n' +
+      '<div class="header companion-header">\n  <div>\n    <div class="header-eyebrow">Teaching Companion · Number Thinking</div>\n' +
+      '    <div class="header-name">Number Thinking <span class="parent-badge">answers · not for the child</span></div>\n' +
+      '    <div class="header-sub">the right letter · the rule behind it</div>\n  </div>\n' +
+      '  <div class="header-right">\n    <div class="header-week">Week ' + wn + '</div>\n    <div class="header-date">' + weekDates + '</div>\n  </div>\n</div>\n<div class="accent-bar"></div>\n' +
+      '<div class="body lnt-body">\n' +
+      '  <div class="teach-banner" style="flex-shrink:0;"><strong style="font-size:9px;letter-spacing:0.06em;text-transform:uppercase;">How to use this page —</strong> ' +
+      (lntAnyGrown(w) ? 'Read each question aloud (its “Read aloud” line is on the page) and let your child circle an answer. '
+        : 'Your child reads each question alone and circles one letter — help with a word only if asked. ') +
+      'Check it together afterward. If an answer is off, say the rule out loud together and let your child find the answer again, rather than giving it.</div>\n' +
+      '  <div class="key-section" style="flex-shrink:0;">\n    <div class="key-head">Number thinking · ' + lntSpan(w) + '</div>\n    <div class="key-body">' + lntKeyRows(w, lntKeyRow) + '</div>\n  </div>\n' +
+      '  <div style="flex-shrink:0;font-size:10px;color:var(--muted);line-height:1.45;">' + lntTail(w) + '</div>\n' +
+      '</div>\n' + luFooter("Teaching Companion · Not for the child", "Week " + wn + " · " + weekDates) + '\n</div>';
+  }
+  // For the app's Ladders card (HoweNotebooks.ladderPages): does this kid's notebook print number questions? A Pre-K look (its own
+  // or one set for the kid) builds a Pre-K / K notebook; a built-in notebook prints them when it is the 1st-grade one.
+  function lntPrints(kid, opt) {
+    if (pkSpec(kid, opt || {})) return true;
+    var g = GENERATORS[kid];
+    return !!(g && g.build === generateLucy);
+  }
+  // NBLADNUM_END
+  // NBLADTAB_SAY_START — 🔊 a number question read aloud on the tablet, only when tapped (notebook ladders, tablet slice; her
+  // words 2026-11-24: a 1st-grade number-line question is read aloud "Only when tapped"). On the tablet copy alone
+  // (ctx.nbPageTags — Print, Look and the PDF never set it) each question the child does alone on the 1st-grade notebook's
+  // Number Thinking page carries data-nb-say: the words the tablet speaks when its 🔊 is tapped (index.html NBLADTAB_SAY) —
+  // the question as printed, read out ("10, 11, 12, 13, box"; "5 plus box equals 7"; "6 goes to 7"), then the question's own
+  // short spoken line from the bank ("What number comes next?"). A picture question whose page shows only that spoken line
+  // ("About how many dots? …") says just that line. Never a choice, the answer or the rule. A question done with a grown-up
+  // (Pre-K / K, its "Read aloud" line) gets none: the grown-up reads it, as before. Paper is byte for byte what it was.
+  var NB_SAY_WORDS = { "+": "plus", "−": "minus", "-": "minus", "–": "minus", "=": "equals", "→": "goes to", "×": "times", "÷": "divided by", "<": "is less than", ">": "is more than", "?": "box" };
+  // one printed line → words: numbers in a row are a list ("10, 11, 12"); each [a → b] is its own sentence
+  function nbSayLine(s) {
+    return String(s || "").split(/\]\s*\[|\[|\]/).map(function (g) { return g.trim(); }).filter(Boolean).map(function (g) {
+      var out = [];
+      g.split(/\s+/).filter(Boolean).forEach(function (t) {
+        var val = t === "?" || /^[−-]?\d[\d,.]*%?$/.test(t), w = Object.prototype.hasOwnProperty.call(NB_SAY_WORDS, t) ? NB_SAY_WORDS[t] : t.replace(/^−(?=\d)/, "negative ");
+        if (out.length && val && out[out.length - 1].val) out[out.length - 1].s += ",";
+        out.push({ s: w, val: val });
+      });
+      return out.map(function (o) { return o.s; }).join(" ");
+    }).join(". ");
+  }
+  // the words for one question ("" = no 🔊), from what its block on the page shows: a "Read aloud" line (lnt-say) = a grown-up's
+  // question → none; only a spoken line (lnt-ask) → that line; else the printed line(s), then the bank's spoken line (once — a
+  // question that is already a sentence is said by its spoken line alone)
+  function nbSayText(q, block) {
+    if (!q || /class="lnt-say"/.test(block)) return "";
+    var low = function (t) { return String(t || "").replace(/\s+/g, " ").trim().toLowerCase().replace(/[.?!]+$/, ""); }, parts = [];
+    var lines = /class="lnt-ask"/.test(block) ? [] : String(q.text || "").split(" / ").map(nbSayLine).filter(Boolean);
+    if (q.say && lines.length === 1 && low(q.say).indexOf(low(lines[0])) === 0) lines = [];
+    lines.forEach(function (w) { parts.push(/[.?!]$/.test(w) ? w : w + "."); });
+    if (q.say) parts.push(String(q.say));
+    return parts.join(" ").replace(/\s+/g, " ").trim();
+  }
+  // the tablet copy's Number Thinking page: each question block (one per question, in order) gets its words
+  function nbSayTag(ctx, html, w) {
+    if (!ctx || !ctx.nbPageTags || !w || !Array.isArray(w.items) || typeof html !== "string") return html;
+    var bits = html.split('<div class="lnt-q">');
+    return bits[0] + bits.slice(1).map(function (b, k) { var x = w.items[k], t = nbSayText(x && x.item, b); return (t ? '<div class="lnt-q" data-nb-say="' + nbTagAttr(t) + '">' : '<div class="lnt-q">') + b; }).join("");
+  }
+  // NBLADTAB_SAY_END
 
   /* ============================================================================
    *  LINCOLN  (5th grade — snakes 🐍)
@@ -2998,6 +3440,34 @@
   // unthemed items are byte for byte unchanged. Old ↔ new for every rewritten field: tools/ln_plainq_pairs.js · review: LN_QUESTIONS_REVIEW.md
   var LINCOLN_DATA = {"banks": {"cogat_verbal": [{"id": "cv01", "tag": "🐍 CogAT · Verbal Analogy", "text": "BARK is to TREE as PEEL is to ___", "choices": [{"l": "A", "t": "knife"}, {"l": "B", "t": "orange"}, {"l": "C", "t": "seed"}, {"l": "D", "t": "juice"}], "ans": "B"}, {"id": "cv02", "tag": "🐍 CogAT · Verbal Analogy", "text": "WATER is to HOSE as INK is to ___", "choices": [{"l": "A", "t": "paper"}, {"l": "B", "t": "pen"}, {"l": "C", "t": "color"}, {"l": "D", "t": "write"}], "ans": "B"}, {"id": "cv03", "tag": "🐍 CogAT · Verbal Analogy", "text": "HIBERNATE is to BEAR as MIGRATE is to ___", "choices": [{"l": "A", "t": "squirrel"}, {"l": "B", "t": "frog"}, {"l": "C", "t": "bird"}, {"l": "D", "t": "worm"}], "ans": "C"}, {"id": "cv04", "tag": "🐍 CogAT · Verbal Analogy", "text": "PRUNE is to TREE as TRIM is to ___", "choices": [{"l": "A", "t": "shell"}, {"l": "B", "t": "hair"}, {"l": "C", "t": "roots"}, {"l": "D", "t": "color"}], "ans": "B"}, {"id": "cv05", "tag": "🐍 CogAT · Verbal Analogy", "text": "CHEER is to EXCITEMENT as WAIL is to ___", "choices": [{"l": "A", "t": "singing"}, {"l": "B", "t": "grief"}, {"l": "C", "t": "sleep"}, {"l": "D", "t": "joy"}], "ans": "B"}, {"id": "cv06", "tag": "🐍 CogAT · Verbal Analogy", "text": "FREEZING is to ICE as BOILING is to ___", "choices": [{"l": "A", "t": "water"}, {"l": "B", "t": "steam"}, {"l": "C", "t": "cold"}, {"l": "D", "t": "pot"}], "ans": "B"}, {"id": "cv07", "tag": "🐍 CogAT · Verbal Analogy", "text": "GOALIE is to BLOCK as STRIKER is to ___", "choices": [{"l": "A", "t": "pass"}, {"l": "B", "t": "defend"}, {"l": "C", "t": "score"}, {"l": "D", "t": "tackle"}], "ans": "C"}, {"id": "cv08", "tag": "🐍 CogAT · Verbal Analogy", "text": "PRACTICE is to IMPROVE as REST is to ___", "choices": [{"l": "A", "t": "hurry"}, {"l": "B", "t": "stop"}, {"l": "C", "t": "recover"}, {"l": "D", "t": "win"}], "ans": "C"}, {"id": "cv09", "tag": "🐍 CogAT · Verbal Analogy", "text": "EGG is to HATCH as SEED is to ___", "choices": [{"l": "A", "t": "wilt"}, {"l": "B", "t": "dry"}, {"l": "C", "t": "water"}, {"l": "D", "t": "sprout"}], "ans": "D"}, {"id": "cv10", "tag": "🐍 CogAT · Verbal Analogy", "text": "AQUATIC is to WATER as TERRESTRIAL is to ___", "choices": [{"l": "A", "t": "sky"}, {"l": "B", "t": "sea"}, {"l": "C", "t": "land"}, {"l": "D", "t": "moon"}], "ans": "C"}, {"id": "cv11", "tag": "🐍 CogAT · Verbal Analogy", "text": "ROCKY is to MARS as GASEOUS is to ___", "choices": [{"l": "A", "t": "Moon"}, {"l": "B", "t": "Earth"}, {"l": "C", "t": "Mercury"}, {"l": "D", "t": "Jupiter"}], "ans": "D"}, {"id": "cv12", "tag": "🐍 CogAT · Verbal Analogy", "text": "HAMMER is to POUND as SAW is to ___", "choices": [{"l": "A", "t": "nail"}, {"l": "B", "t": "sand"}, {"l": "C", "t": "cut"}, {"l": "D", "t": "measure"}], "ans": "C"}, {"id": "cv13", "tag": "🐍 CogAT · Verbal Analogy", "text": "MARATHON is to ENDURANCE as SPRINT is to ___", "choices": [{"l": "A", "t": "rest"}, {"l": "B", "t": "speed"}, {"l": "C", "t": "distance"}, {"l": "D", "t": "finish"}], "ans": "B"}, {"id": "cv14", "tag": "🐍 CogAT · Verbal Analogy", "text": "TONGUE is to TASTE as EAR is to ___", "choices": [{"l": "A", "t": "smell"}, {"l": "B", "t": "see"}, {"l": "C", "t": "hear"}, {"l": "D", "t": "feel"}], "ans": "C"}, {"id": "cv15", "tag": "🐍 CogAT · Verbal Analogy", "text": "SKELETON is to BONES as FOREST is to ___", "choices": [{"l": "A", "t": "leaves"}, {"l": "B", "t": "roots"}, {"l": "C", "t": "trees"}, {"l": "D", "t": "branches"}], "ans": "C"}, {"id": "cv16", "tag": "🐍 CogAT · Verbal Analogy", "text": "HELMET is to PROTECT as MAP is to ___", "choices": [{"l": "A", "t": "hide"}, {"l": "B", "t": "guide"}, {"l": "C", "t": "fold"}, {"l": "D", "t": "draw"}], "ans": "B"}, {"id": "cv17", "tag": "🐍 CogAT · Verbal Analogy", "text": "SHEEP is to WOOL as DUCK is to ___", "choices": [{"l": "A", "t": "claws"}, {"l": "B", "t": "feathers"}, {"l": "C", "t": "fur"}, {"l": "D", "t": "shell"}], "ans": "B"}, {"id": "cv18", "tag": "🐍 CogAT · Verbal Analogy", "text": "ONION is to TEARS as PEPPER is to ___", "choices": [{"l": "A", "t": "salt"}, {"l": "B", "t": "sneeze"}, {"l": "C", "t": "soup"}, {"l": "D", "t": "spice"}], "ans": "B"}, {"id": "cv19", "tag": "🐍 CogAT · Verbal Analogy", "text": "CAREFUL is to SAFE as CARELESS is to ___", "choices": [{"l": "A", "t": "quiet"}, {"l": "B", "t": "risky"}, {"l": "C", "t": "hidden"}, {"l": "D", "t": "slow"}], "ans": "B"}, {"id": "cv20", "tag": "🐍 CogAT · Verbal Analogy", "text": "DESERT is to HOT as TUNDRA is to ___", "choices": [{"l": "A", "t": "cold"}, {"l": "B", "t": "wet"}, {"l": "C", "t": "green"}, {"l": "D", "t": "flat"}], "ans": "A"}, {"id": "cv21", "tag": "🐍 CogAT · Verbal Analogy", "text": "SHRUG is to SHOULDERS as NOD is to ___", "choices": [{"l": "A", "t": "arm"}, {"l": "B", "t": "ear"}, {"l": "C", "t": "nose"}, {"l": "D", "t": "head"}], "ans": "D"}, {"id": "cv22", "tag": "🐍 CogAT · Verbal Analogy", "text": "PEAK is to TOP as FOUNDATION is to ___", "choices": [{"l": "A", "t": "bottom"}, {"l": "B", "t": "roof"}, {"l": "C", "t": "middle"}, {"l": "D", "t": "side"}], "ans": "A"}, {"id": "cv23", "tag": "🐍 CogAT · Verbal Analogy", "text": "SPONGE is to ABSORB as MIRROR is to ___", "choices": [{"l": "A", "t": "hide"}, {"l": "B", "t": "shine"}, {"l": "C", "t": "reflect"}, {"l": "D", "t": "break"}], "ans": "C"}, {"id": "cv24", "tag": "🐍 CogAT · Verbal Analogy", "text": "TAKE OFF is to RUNWAY as LIFT OFF is to ___", "choices": [{"l": "A", "t": "open air"}, {"l": "B", "t": "night sky"}, {"l": "C", "t": "rocket ship"}, {"l": "D", "t": "launch pad"}], "ans": "D"}], "iowa_math": [{"id": "im01", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "A soccer game lasted from 6:45 PM to 8:20 PM. How long did it last?", "choices": [{"l": "A", "t": "1 hr 15 min"}, {"l": "B", "t": "1 hr 35 min"}, {"l": "C", "t": "1 hr 45 min"}, {"l": "D", "t": "2 hr 20 min"}], "ans": "B"}, {"id": "im02", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "Lincoln starts reading at 10:15 AM and stops at 11:50 AM. How long did he read?", "choices": [{"l": "A", "t": "1 hr 25 min"}, {"l": "B", "t": "1 hr 35 min"}, {"l": "C", "t": "1 hr 45 min"}, {"l": "D", "t": "2 hr 5 min"}], "ans": "B"}, {"id": "im03", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "A hike began at 2:30 PM and finished at 5:05 PM. How long did it take?", "choices": [{"l": "A", "t": "2 hr 15 min"}, {"l": "B", "t": "2 hr 25 min"}, {"l": "C", "t": "2 hr 35 min"}, {"l": "D", "t": "2 hr 45 min"}], "ans": "C"}, {"id": "im04", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "A science experiment starts at 9:40 AM and ends at 12:15 PM. How long does it run?", "choices": [{"l": "A", "t": "2 hr 25 min"}, {"l": "B", "t": "2 hr 35 min"}, {"l": "C", "t": "2 hr 45 min"}, {"l": "D", "t": "3 hr 15 min"}], "ans": "B"}, {"id": "im05", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "A star-watching club met from 7:55 PM to 11:10 PM. How long did they meet?", "choices": [{"l": "A", "t": "3 hr 5 min"}, {"l": "B", "t": "3 hr 15 min"}, {"l": "C", "t": "3 hr 25 min"}, {"l": "D", "t": "4 hr 5 min"}], "ans": "B"}, {"id": "im06", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "Math class begins at 10:35 AM and ends at 12:00 PM. How long is math class?", "choices": [{"l": "A", "t": "1 hr 15 min"}, {"l": "B", "t": "1 hr 25 min"}, {"l": "C", "t": "1 hr 35 min"}, {"l": "D", "t": "1 hr 45 min"}], "ans": "B"}, {"id": "im07", "skill": "elapsed_time", "tag": "🕐 Iowa · Elapsed Time", "text": "Lincoln's school day runs from 10:00 AM to 4:15 PM. How long is that?", "choices": [{"l": "A", "t": "5 hr 45 min"}, {"l": "B", "t": "6 hr 5 min"}, {"l": "C", "t": "6 hr 15 min"}, {"l": "D", "t": "6 hr 25 min"}], "ans": "C"}, {"id": "im08", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "A music store sells 3 ukuleles for $45 each and 2 keyboards for $50 each. What is the total cost?", "choices": [{"l": "A", "t": "$215"}, {"l": "B", "t": "$235"}, {"l": "C", "t": "$295"}, {"l": "D", "t": "$315"}], "ans": "B"}, {"id": "im09", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "Lincoln does 12 math problems per day. He has done 3 days of work. He needs 60 total. How many more days to finish?", "choices": [{"l": "A", "t": "1 day"}, {"l": "B", "t": "2 days"}, {"l": "C", "t": "3 days"}, {"l": "D", "t": "4 days"}], "ans": "B"}, {"id": "im10", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "A plant is watered every 10 days. It was first watered on Day 1, and today is Day 34. How many times has it been watered (not counting Day 1)?", "choices": [{"l": "A", "t": "2"}, {"l": "B", "t": "3"}, {"l": "C", "t": "4"}, {"l": "D", "t": "5"}], "ans": "B"}, {"id": "im11", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "A shelf is 36 inches long. Two boxes take up 8 inches each. How many inches are left for books?", "choices": [{"l": "A", "t": "18 in"}, {"l": "B", "t": "20 in"}, {"l": "C", "t": "22 in"}, {"l": "D", "t": "24 in"}], "ans": "B"}, {"id": "im12", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "A bag of flour weighs 9 kg. A bag of rice weighs 1.5 kg. How many bags of rice equal the flour's weight?", "choices": [{"l": "A", "t": "4"}, {"l": "B", "t": "5"}, {"l": "C", "t": "6"}, {"l": "D", "t": "7"}], "ans": "C"}, {"id": "im13", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "Lincoln earns 5 points per spelling word and 3 points per math problem. He got 8 spelling words and 10 math problems right. What is his score?", "choices": [{"l": "A", "t": "60"}, {"l": "B", "t": "65"}, {"l": "C", "t": "70"}, {"l": "D", "t": "75"}], "ans": "C"}, {"id": "im14", "skill": "multi_step", "tag": "🔢 Iowa · Multi-Step", "text": "A chess club has 24 members. Half are boys. A third of the boys play in tournaments. How many boys play in tournaments?", "choices": [{"l": "A", "t": "3"}, {"l": "B", "t": "4"}, {"l": "C", "t": "5"}, {"l": "D", "t": "6"}], "ans": "B"}, {"id": "im15", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "Two same-size pitchers hold lemonade. One is 3/4 full. The other is 1/2 full. How much more lemonade does the first have?", "choices": [{"l": "A", "t": "1/4"}, {"l": "B", "t": "1/3"}, {"l": "C", "t": "1/2"}, {"l": "D", "t": "2/3"}], "ans": "A"}, {"id": "im16", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "Lincoln finished 2/5 of his reading on Monday and 1/5 on Tuesday. What fraction has he finished?", "choices": [{"l": "A", "t": "1/5"}, {"l": "B", "t": "2/5"}, {"l": "C", "t": "3/5"}, {"l": "D", "t": "4/5"}], "ans": "C"}, {"id": "im17", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "A bowl of popcorn is 5/6 full. Friends eat 2/6 of the bowl. What fraction is left?", "choices": [{"l": "A", "t": "1/6"}, {"l": "B", "t": "2/6"}, {"l": "C", "t": "3/6"}, {"l": "D", "t": "4/6"}], "ans": "C"}, {"id": "im18", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "Which fraction is greater: 3/4 or 5/8?", "choices": [{"l": "A", "t": "5/8, because 8 > 4"}, {"l": "B", "t": "3/4, because it equals 6/8"}, {"l": "C", "t": "They are equal"}, {"l": "D", "t": "Cannot compare"}], "ans": "B"}, {"id": "im19", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "A baker has 1 and 1/3 cups of flour. The baker uses 2/3 of a cup. How much is left?", "choices": [{"l": "A", "t": "1/3"}, {"l": "B", "t": "2/3"}, {"l": "C", "t": "1"}, {"l": "D", "t": "1 and 2/3"}], "ans": "B"}, {"id": "im20", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "A tree grew 3/10 of a meter in the first year and 4/10 of a meter the second. How much total growth?", "choices": [{"l": "A", "t": "1/10 m"}, {"l": "B", "t": "7/10 m"}, {"l": "C", "t": "7/20 m"}, {"l": "D", "t": "12/10 m"}], "ans": "B"}, {"id": "im21", "skill": "fractions", "tag": "½ Iowa · Fractions", "text": "If 3/8 of a class prefers soccer and 2/8 prefer basketball, what fraction prefers something else?", "choices": [{"l": "A", "t": "1/8"}, {"l": "B", "t": "2/8"}, {"l": "C", "t": "3/8"}, {"l": "D", "t": "5/8"}], "ans": "C"}, {"id": "im22", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "A climbing wall is 6 meters tall. How many centimeters is that?", "choices": [{"l": "A", "t": "60 cm"}, {"l": "B", "t": "600 cm"}, {"l": "C", "t": "6,000 cm"}, {"l": "D", "t": "60,000 cm"}], "ans": "B"}, {"id": "im23", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "A rain barrel holds 20 gallons. 1 gallon ≈ 3.785 liters. About how many liters is that?", "choices": [{"l": "A", "t": "About 57 L"}, {"l": "B", "t": "About 66 L"}, {"l": "C", "t": "About 76 L"}, {"l": "D", "t": "About 85 L"}], "ans": "C"}, {"id": "im24", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "A soccer ball weighs 450 grams. There are 1,000 grams in a kilogram. How many kilograms does it weigh?", "choices": [{"l": "A", "t": "0.045 kg"}, {"l": "B", "t": "0.45 kg"}, {"l": "C", "t": "4.5 kg"}, {"l": "D", "t": "45 kg"}], "ans": "B"}, {"id": "im25", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "A garden bed is 4 feet long and 2 feet wide. What is its area?", "choices": [{"l": "A", "t": "6 sq ft"}, {"l": "B", "t": "8 sq ft"}, {"l": "C", "t": "10 sq ft"}, {"l": "D", "t": "12 sq ft"}], "ans": "B"}, {"id": "im26", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "A model sailboat is 18 inches long. A real sailboat is 12 feet long. How many times longer is the real sailboat? (12 in = 1 ft)", "choices": [{"l": "A", "t": "6 times"}, {"l": "B", "t": "7 times"}, {"l": "C", "t": "8 times"}, {"l": "D", "t": "9 times"}], "ans": "C"}, {"id": "im27", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "A heating pad uses 8 watts for 6 hours. Total energy = watts × hours. How many watt-hours is that?", "choices": [{"l": "A", "t": "14 Wh"}, {"l": "B", "t": "36 Wh"}, {"l": "C", "t": "48 Wh"}, {"l": "D", "t": "56 Wh"}], "ans": "C"}, {"id": "im28", "skill": "measurement", "tag": "📏 Iowa · Measurement", "text": "The temperature at noon is 95°F. At midnight it is 75°F. What is the difference in temperature?", "choices": [{"l": "A", "t": "15°F"}, {"l": "B", "t": "20°F"}, {"l": "C", "t": "25°F"}, {"l": "D", "t": "30°F"}], "ans": "B"}], "conventions": [{"id": "cf01", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "Me and my brother seen a rainbow at the park yesterday.", "corrected": "My brother and I saw a rainbow at the park yesterday."}, {"id": "cf02", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "Him and his friend builded the volcano model for science fair.", "corrected": "He and his friend built the volcano model for the science fair."}, {"id": "cf03", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "The teacher gave my sister and I the star chart.", "corrected": "The teacher gave my sister and me the star chart."}, {"id": "cf04", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "Us kids have always been interested in volcanoes.", "corrected": "We kids have always been interested in volcanoes."}, {"id": "cf05", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "Between you and I, that blue kite is the prettiest one.", "corrected": "Between you and me, that blue kite is the prettiest one."}, {"id": "cf06", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "Her and her grandmother found an old coin under the garden stones.", "corrected": "She and her grandmother found an old coin under the garden stones."}, {"id": "cf07", "error": "pronoun", "tag": "✏️ Conventions · Pronouns", "sentence": "The guide telled my family and I about the old lighthouse.", "corrected": "The guide told my family and me about the old lighthouse."}, {"id": "cf08", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "The puppies in the big basket was sleeping under the warm blanket.", "corrected": "The puppies in the big basket were sleeping under the warm blanket."}, {"id": "cf09", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "Neither the coach nor the players was ready for the rain.", "corrected": "Neither the coach nor the players were ready for the rain."}, {"id": "cf10", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "The stack of library books were sitting on the kitchen table.", "corrected": "The stack of library books was sitting on the kitchen table."}, {"id": "cf11", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "Every one of the eggs have a unique shell pattern.", "corrected": "Every one of the eggs has a unique shell pattern."}, {"id": "cf12", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "The color of the maple leaves change every fall.", "corrected": "The color of the maple leaves changes every fall."}, {"id": "cf13", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "Either the drummer or the singers needs a bigger stage.", "corrected": "Either the drummer or the singers need a bigger stage."}, {"id": "cf14", "error": "agreement", "tag": "✏️ Conventions · Agreement", "sentence": "The results of the experiment shows that bean plants grow toward light.", "corrected": "The results of the experiment show that bean plants grow toward light."}, {"id": "cf15", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "Dark storm clouds gathered over the hills and then heavy rain poured down on the soccer field.", "corrected": "Dark storm clouds gathered over the hills, and then heavy rain poured down on the soccer field."}, {"id": "cf16", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "During the hot summer months our garden grows tomatoes peppers and other vegetables.", "corrected": "During the hot summer months, our garden grows tomatoes, peppers, and other vegetables."}, {"id": "cf17", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "Although sound cannot travel through space astronauts can talk by radio.", "corrected": "Although sound cannot travel through space, astronauts can talk by radio."}, {"id": "cf18", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "My neighbor loves baseball but he has never seen a game in person.", "corrected": "My neighbor loves baseball, but he has never seen a game in person."}, {"id": "cf19", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "The chef tasted the soup stirred it and added more salt.", "corrected": "The chef tasted the soup, stirred it, and added more salt."}, {"id": "cf20", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "After a long afternoon of steady rain the garden looked greener than before.", "corrected": "After a long afternoon of steady rain, the garden looked greener than before."}, {"id": "cf21", "error": "comma", "tag": "✏️ Conventions · Commas", "sentence": "Our town's mayor who used to be a teacher visited our class.", "corrected": "Our town's mayor, who used to be a teacher, visited our class."}, {"id": "cf22", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "The owls eyes are its most noticeable feature.", "corrected": "The owl's eyes are its most noticeable feature."}, {"id": "cf23", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "Its very unusual for our team to lose its first game two years in a row.", "corrected": "It's very unusual for our team to lose its first game two years in a row."}, {"id": "cf24", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "One scientists findings were published in the magazines latest issue.", "corrected": "One scientist's findings were published in the magazine's latest issue."}, {"id": "cf25", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "The museums space exhibit doesnt open until 10:00 AM on weekdays.", "corrected": "The museum's space exhibit doesn't open until 10:00 AM on weekdays."}, {"id": "cf26", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "Grandpas favorite thing about thunderstorms is how they're so loud and bright.", "corrected": "Grandpa's favorite thing about thunderstorms is how they're so loud and bright."}, {"id": "cf27", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "We loved the Ferris wheel because its lights were so bright that we couldnt stop looking.", "corrected": "We loved the Ferris wheel because its lights were so bright that we couldn't stop looking."}, {"id": "cf28", "error": "apostrophe", "tag": "✏️ Conventions · Apostrophes", "sentence": "The two teams locker rooms are side by side in the basement.", "corrected": "The two teams' locker rooms are side by side in the basement."}], "words": [{"id": "w01", "word": "strain", "pos": "verb / noun", "def": "To push or pull with all your effort; also a particular type or variety of something.", "ex1": "He had to <strong>strain</strong> to lift the heavy cage.", "ex2": "Scientists discovered a new <strong>strain</strong> of bacteria in the cave."}, {"id": "w02", "word": "trait", "pos": "noun", "def": "A quality or feature that makes a person, animal, or thing what it is.", "ex1": "Patience is a useful <strong>trait</strong> for a gardener.", "ex2": "Her most admirable <strong>trait</strong> is her curiosity."}, {"id": "w03", "word": "obtain", "pos": "verb", "def": "To get or acquire something, usually through effort.", "ex1": "The explorers had to <strong>obtain</strong> fresh water before crossing the desert.", "ex2": "You must <strong>obtain</strong> permission before borrowing equipment."}, {"id": "w04", "word": "sustain", "pos": "verb", "def": "To keep something going over a long period; to support or nourish.", "ex1": "Solar panels help <strong>sustain</strong> power on the space station.", "ex2": "She worked hard to <strong>sustain</strong> her focus during the long exam."}, {"id": "w05", "word": "contain", "pos": "verb", "def": "To hold something within limits; to include or consist of.", "ex1": "The fence must safely <strong>contain</strong> the goats in the pasture.", "ex2": "This chapter will <strong>contain</strong> everything you need to know."}, {"id": "w06", "word": "convey", "pos": "verb", "def": "To carry or transport something; to communicate a feeling or idea.", "ex1": "A smile can <strong>convey</strong> more than a long speech.", "ex2": "His letter tried to <strong>convey</strong> how much he appreciated her help."}, {"id": "w07", "word": "display", "pos": "verb / noun", "def": "To show something openly; the act of showing something.", "ex1": "The peacock will <strong>display</strong> its tail feathers to attract a mate.", "ex2": "The library's <strong>display</strong> of old maps drew a large crowd."}, {"id": "w08", "word": "retreat", "pos": "verb / noun", "def": "To move back or withdraw from a difficult situation.", "ex1": "When the storm rolled in, the hikers chose to <strong>retreat</strong> to the cabin.", "ex2": "The army's <strong>retreat</strong> saved many lives."}, {"id": "w09", "word": "reveal", "pos": "verb", "def": "To make something known that was hidden or unknown.", "ex1": "A clear night can <strong>reveal</strong> thousands of stars.", "ex2": "The letter will <strong>reveal</strong> the answer at the end."}, {"id": "w10", "word": "appeal", "pos": "verb / noun", "def": "To attract or interest someone; a request for something important.", "ex1": "Bright, simple pictures <strong>appeal</strong> to young readers.", "ex2": "Her <strong>appeal</strong> for help finally got a response."}, {"id": "w11", "word": "defeat", "pos": "verb / noun", "def": "To win against an opponent; the state of having lost.", "ex1": "Even after one <strong>defeat</strong>, she kept practicing her math facts.", "ex2": "The underdog team managed to <strong>defeat</strong> the champions in overtime."}, {"id": "w12", "word": "compete", "pos": "verb", "def": "To strive against others to achieve the same goal.", "ex1": "Dozens of bakers <strong>compete</strong> for a ribbon at the county fair.", "ex2": "She trains every day so she can <strong>compete</strong> at the state level."}, {"id": "w13", "word": "extreme", "pos": "adjective", "def": "At the very end of a scale; much more than usual.", "ex1": "Camels can survive in <strong>extreme</strong> desert heat.", "ex2": "The storm brought <strong>extreme</strong> cold to the region overnight."}, {"id": "w14", "word": "supreme", "pos": "adjective", "def": "Highest in rank, power, or quality; the very best.", "ex1": "The emperor held <strong>supreme</strong> power over the ancient empire.", "ex2": "She put forth <strong>supreme</strong> effort on the final test."}, {"id": "w15", "word": "sway", "pos": "verb / noun", "def": "To move slowly back and forth; to influence someone's opinion.", "ex1": "Tall palm trees <strong>sway</strong> in the ocean breeze.", "ex2": "His calm speech began to <strong>sway</strong> even his critics."}, {"id": "w16", "word": "spray", "pos": "verb / noun", "def": "To scatter liquid in tiny drops; a stream of fine drops.", "ex1": "The fire hose can <strong>spray</strong> water higher than the roof.", "ex2": "A light <strong>spray</strong> of mist keeps the ferns green."}, {"id": "w17", "word": "betray", "pos": "verb", "def": "To be disloyal; or to accidentally reveal something.", "ex1": "A single giggle can <strong>betray</strong> where a hide-and-seek player is hiding.", "ex2": "He tried to stay calm, but his voice <strong>betrayed</strong> his nerves."}, {"id": "w18", "word": "detail", "pos": "noun / verb", "def": "A small but important piece of information or part of something.", "ex1": "Every <strong>detail</strong> on the old map helped the sailors find the harbor.", "ex2": "The author used precise <strong>detail</strong> to bring the jungle to life."}, {"id": "w19", "word": "approach", "pos": "verb / noun", "def": "To come near to something; a method or way of doing something.", "ex1": "The sailors watched the storm <strong>approach</strong> from the west.", "ex2": "A patient <strong>approach</strong> works best when training a nervous animal."}, {"id": "w20", "word": "throat", "pos": "noun", "def": "The passage in your neck used for breathing, swallowing, and speaking.", "ex1": "The singer sipped warm tea to soothe a sore <strong>throat</strong>.", "ex2": "She had to clear her <strong>throat</strong> before answering the question."}, {"id": "w21", "word": "boast", "pos": "verb / noun", "def": "To brag or talk too proudly about yourself.", "ex1": "Good winners do not <strong>boast</strong> after a game.", "ex2": "It's better to let your work speak than to <strong>boast</strong> about it."}, {"id": "w22", "word": "coast", "pos": "verb / noun", "def": "Land that meets the sea; also to glide along without effort.", "ex1": "Lighthouses guide ships along the rocky <strong>coast</strong>.", "ex2": "She finished early and let herself <strong>coast</strong> through the last problems."}, {"id": "w23", "word": "plain", "pos": "adjective / noun", "def": "Simple, without decoration; or a large flat area of open land.", "ex1": "The cake was <strong>plain</strong>, with no frosting or sprinkles.", "ex2": "The great <strong>plain</strong> stretched as far as the eye could see."}, {"id": "w24", "word": "await", "pos": "verb", "def": "To wait for something that is coming; to be in store for someone.", "ex1": "Fans <strong>await</strong> the first pitch of the season every spring.", "ex2": "A big surprise <strong>awaits</strong> you at the end of the chapter."}, {"id": "w25", "word": "grain", "pos": "noun", "def": "A small, hard seed; also the pattern of lines in wood or stone.", "ex1": "Sand is made of millions of tiny <strong>grains</strong> of rock.", "ex2": "The <strong>grain</strong> of the wood made each board look unique."}, {"id": "w26", "word": "claim", "pos": "verb / noun", "def": "To say something is yours or that something is true; the statement itself.", "ex1": "The explorers planted a flag to <strong>claim</strong> the island.", "ex2": "His <strong>claim</strong> about the world record needs to be verified."}, {"id": "w27", "word": "complete", "pos": "adjective / verb", "def": "Whole, with nothing missing; to finish something fully.", "ex1": "A <strong>complete</strong> puzzle has every piece in its place.", "ex2": "You must <strong>complete</strong> every problem before turning in the test."}, {"id": "w28", "word": "repeat", "pos": "verb / noun", "def": "To do or say something again.", "ex1": "The chorus will <strong>repeat</strong> the last line two more times.", "ex2": "Practice means you <strong>repeat</strong> the skill until it becomes automatic."}], "fallback_passages": [{"week": 0, "tag": "🐍 CogAT · Verbal Battery · Reading", "lexile_note": "~800L", "html": "Most people think of crows as noisy and <em>indifferent</em> birds, but scientists who watch them closely describe something more interesting. Crows appear to <em>distinguish</em> between human faces — they remember people who treated them badly and scold them for years. Young crows are known for playful <em>theatrics</em>: they slide down snowy rooftops, hang upside down from wires, and toss twigs to one another, as if putting on a show. Even the rhythm of a crow's call is <em>meaningful</em> — a few slow caws keep the group in touch, while a burst of harsh calls gathers the flock to chase off an owl. These behaviors suggest that crows respond to their world in ways that reward patient observation.", "q1_stem": "What does <em>theatrics</em> most likely mean here?", "q1": [{"l": "A", "t": "dangerous attacks"}, {"l": "B", "t": "dramatic behavior"}, {"l": "C", "t": "silent movement"}, {"l": "D", "t": "hiding from danger"}], "q1_ans": "B", "q2_stem": "What is the main point of this passage?", "q2": [{"l": "A", "t": "Crows are the smartest birds in the world"}, {"l": "B", "t": "Crows behave in more complex ways than most people expect"}, {"l": "C", "t": "Crows use their calls mainly to find food"}, {"l": "D", "t": "People should not be afraid of crows"}], "q2_ans": "B"}, {"week": 0, "tag": "🐍 CogAT · Verbal Battery · Reading", "lexile_note": "~820L", "html": "When a dog learns a new trick, its body language reveals far more than whether it understands. A dog's <em>signals</em> show how the lesson is going — a relaxed dog with a loose, wagging tail is usually ready to learn, while one that yawns, licks its lips, or looks away is often stressed or worn out. A calm, curious dog is far more <em>receptive</em> to new commands, so good trainers keep lessons to just a few minutes and end each one with an easy success. Trainers also watch closely: a quick, eager response means the length of the lesson is <em>optimal</em>, while a dog that wanders off in the middle of a lesson is usually a sign that lessons need to be shorter.", "q1_stem": "What does <em>receptive</em> most likely mean in this passage?", "q1": [{"l": "A", "t": "open and willing"}, {"l": "B", "t": "aggressive and alert"}, {"l": "C", "t": "hungry and searching"}, {"l": "D", "t": "slow and tired"}], "q1_ans": "A", "q2_stem": "According to the passage, what does it usually mean when a dog wanders off in the middle of a lesson?", "q2": [{"l": "A", "t": "The dog is ready to learn a harder trick"}, {"l": "B", "t": "The dog has already learned the trick"}, {"l": "C", "t": "The lessons need to be shorter"}, {"l": "D", "t": "The dog is about to eat"}], "q2_ans": "C"}, {"week": 0, "tag": "🐍 CogAT · Verbal Battery · Reading", "lexile_note": "~840L", "html": "Most telescopes collect visible light, the kind our eyes can see. One large space telescope, launched in 2021, detects <em>infrared radiation</em> instead — light that warm objects give off but human eyes cannot see. This gives the telescope a major <em>advantage</em> when studying newborn stars, which are often hidden inside thick clouds of dust that block visible light. Infrared light passes through much of that dust, so the telescope can photograph stars that visible-light telescopes cannot see at all. Its main mirror is made of 18 gold-coated pieces that must line up to within a tiny fraction of the width of a human hair, making it one of the most <em>precise</em> instruments ever sent into space.", "q1_stem": "What does <em>precise</em> mean as used in the passage?", "q1": [{"l": "A", "t": "large and powerful"}, {"l": "B", "t": "exactly accurate"}, {"l": "C", "t": "fast and efficient"}, {"l": "D", "t": "easy to understand"}], "q1_ans": "B", "q2_stem": "Why does this telescope have an advantage when studying newborn stars?", "q2": [{"l": "A", "t": "It is closer to the stars than other telescopes"}, {"l": "B", "t": "It takes pictures faster than other telescopes"}, {"l": "C", "t": "It can detect light that passes through the dust around them"}, {"l": "D", "t": "It works only at night when the sky is dark"}], "q2_ans": "C"}]}, "iowa_default": {"test_date": "March 2026", "iowa": [{"subject": "Conventions", "ge": "2.9", "npr": "12th", "flag": "focus"}, {"subject": "Reading", "ge": "3.7", "npr": "27th", "flag": "growing"}, {"subject": "Computation", "ge": "4.6", "npr": "44th", "flag": "building"}, {"subject": "Mathematics", "ge": "5.8", "npr": "70th", "flag": "strong"}, {"subject": "Vocabulary", "ge": "8.0", "npr": "97th", "flag": "elite"}], "cogat": {"verbal": "90th", "quantitative": "31st", "nonverbal": "38th"}}}; // {banks:{cogat_verbal,iowa_math,conventions,words,fallback_passages}, iowa_default}
   // LN_PLAINQ_END
+  // LN_ANSWER_SPREAD_START — spread the right-answer letters in the built-in questions (Mom 2026-11-24: "Yes, spread them").
+  // B was right for 10 of 24 analogies and 17 of 28 number questions: a test-practice child could score by "it's usually B".
+  // The data line above keeps its old order; this fixed table moves choices once, at load — never at random, so a notebook
+  // prints the same every time and the parent guide's key (read from the same data) matches. Each entry lists the OLD letters
+  // in their NEW order ("BACD": new A = old B, new B = old A). Only positions change: same choices, same right answer.
+  // Analogies → 6 A · 6 B · 6 C · 6 D, never the same letter two days running. Number questions whose choices go smallest to
+  // largest (26 of 28) stay as they are; im18 puts its two fractions in the question's order (equal / cannot compare stay last),
+  // im20 is put smallest to largest like the rest. Passage questions → 1 A · 2 B · 2 C · 1 D. Full list: LN_QUESTIONS_REVIEW.md.
+  (function () {
+    var ORDER = {
+      cogat_verbal: { cv02: "BACD", cv05: "BACD", cv08: "CBAD", cv14: "CBAD", cv16: "ADCB", cv18: "ADCB" },
+      iowa_math: { im18: "BACD", im20: "ACBD" },
+      fallback_passages: { "1.q2": "ADCB" }
+    };
+    function move(choices, ans, ord) {   // → [new choices, new answer letter], or null (left alone) if the entry doesn't fit
+      var L = "ABCDE".slice(0, (choices || []).length);
+      if (!choices || ord.length !== L.length || ord.split("").sort().join("") !== L || L.indexOf(ans) < 0) return null;
+      var byL = {}; choices.forEach(function (c) { byL[c.l] = c.t; });
+      return [ord.split("").map(function (o, k) { return { l: L.charAt(k), t: byL[o] }; }), L.charAt(ord.indexOf(ans))];
+    }
+    ["cogat_verbal", "iowa_math"].forEach(function (t) {
+      (LINCOLN_DATA.banks[t] || []).forEach(function (q) { var m = ORDER[t][q.id] && move(q.choices, q.ans, ORDER[t][q.id]); if (m) { q.choices = m[0]; q.ans = m[1]; } });
+    });
+    (LINCOLN_DATA.banks.fallback_passages || []).forEach(function (p, i) {
+      ["q1", "q2"].forEach(function (f) { var o = ORDER.fallback_passages[(i + 1) + "." + f], m = o && move(p[f], p[f + "_ans"], o); if (m) { p[f] = m[0]; p[f + "_ans"] = m[1]; } });
+    });
+  })();
+  // LN_ANSWER_SPREAD_END
   var LINCOLN_CONFIG = {
     student: "lincoln", student_short: "Lincoln", student_full: "James Lincoln Howe",
     grade: "6th Grade", theme_emoji: "🐍",
@@ -3062,6 +3532,22 @@
     return Object.keys(freq).sort(function (a, b) { return (freq[b] - freq[a]) || (a < b ? -1 : a > b ? 1 : 0); }).slice(0, maxRows);
   }
   function lnPaceRows(tasks, student) { return lnSkillSubjects(tasks, student, 6).map(function (s) { return [s, 70, "on"]; }); }
+  // LN_KIDNAME_START — five built-in number questions print the name of the kid whose notebook it is, not a fixed "Lincoln"
+  // (Mom 2026-11-25: "Use the kid's name"). Worded with no he/his: the app never guesses pronouns from a name. Every number,
+  // choice and answer stays in LINCOLN_DATA, untouched. The name is the one the app passes (ctx.kidName, else its id-name),
+  // else this notebook's own; escaped as pkKidName escapes every printed name.
+  var LN_KIDNAME_TEXT = {
+    im02: "{name} starts reading at 10:15 AM and stops at 11:50 AM. How long did {name} read?",
+    im07: "{name}'s school day runs from 10:00 AM to 4:15 PM. How long is that?",
+    im09: "{name} does 12 math problems per day and has done 3 days of work. The goal is 60 total. How many more days to finish?",
+    im13: "{name} earns 5 points per spelling word and 3 points per math problem. {name} got 8 spelling words and 10 math problems right. What is the total score?",
+    im16: "{name} finished 2/5 of the reading on Monday and 1/5 on Tuesday. What fraction has {name} finished?"
+  };
+  function lnKidNameQ(q, ctx, cfg) {   // a built-in item only (Mom's own bank items pass through as they are)
+    if (!q || !Object.prototype.hasOwnProperty.call(LN_KIDNAME_TEXT, q.id) || LINCOLN_DATA.banks.iowa_math.indexOf(q) < 0) return q;
+    return Object.assign({}, q, { text: LN_KIDNAME_TEXT[q.id].split("{name}").join(pkKidName(ctx, cfg.student_short).nm) });
+  }
+  // LN_KIDNAME_END
   // Deterministic, log-free item pick: advance 5/week, one per day, cycling the bank.
   function lnPick(bank, weekNum, dayIdx) { var n = bank.length; var i = (((parseInt(weekNum, 10) || 1) - 1) * 5 + dayIdx) % n; if (i < 0) i += n; return bank[i]; }
 
@@ -4370,7 +4856,9 @@ ${extraStrip || ""}
   var UNIT_INSERT_THEMES = {
     lincoln: { GD:"#1a3a2a", GM:"#2d6a4f", GL:"#b7e4c7", GP:"#f2faf5", GOLD:"#c9a84c", GOLDD:"#9a7d2e", CREAM:"#fdf8ee", EXTRA:"#6d28d9" },
     ellis:   { GD:"#142038", GM:"#c41e1e", GL:"#cddbec", GP:"#eef3f9", GOLD:"#f5c200", GOLDD:"#b58a00", CREAM:"#fffbe8", EXTRA:"#c41e1e" },
-    lucy:    { GD:"#2d1b69", GM:"#7c3aed", GL:"#ddd6fe", GP:"#f5f3ff", GOLD:"#be185d", GOLDD:"#9d174d", CREAM:"#fdf2f8", EXTRA:"#be185d" },
+    // LU_LOOKA_START — the 1st-grade notebook's unit colours are its palette tokens ({{lu:…}}): read them through unitPageTheme
+    // LU_LOOKA_END
+    lucy:    { GD:"{{lu:dark}}", GM:"{{lu:mid}}", GL:"{{lu:light}}", GP:"{{lu:pale}}", GOLD:"{{lu:pink}}", GOLDD:"{{lu:pinkDeep}}", CREAM:"{{lu:ppale}}", EXTRA:"{{lu:pink}}" },
     julian:  { GD:"#7c2d12", GM:"#ea580c", GL:"#fed7aa", GP:"#fff7ed", GOLD:"#d97706", GOLDD:"#b45309", CREAM:"#fffbeb", EXTRA:"#4d7c0f" },
     caleb:   { GD:"#27272a", GM:"#f59e0b", GL:"#fde68a", GP:"#fffbeb", GOLD:"#ea580c", GOLDD:"#b45309", CREAM:"#fff7ed", EXTRA:"#4d7c0f" },
     shark:   { GD:"#0c4a6e", GM:"#0ea5e9", GL:"#bae6fd", GP:"#f0f9ff", GOLD:"#f97316", GOLDD:"#c2410c", CREAM:"#fff7ed", EXTRA:"#0f766e" },   // 🦈 PREKTHEME
@@ -4719,6 +5207,9 @@ ${extraStrip || ""}
     look = look || {};
     var sp = pkSpec(kid, look);
     if (sp) { var T = sp.T || (NB_THEMES[sp.key] && NB_THEMES[sp.key].theme(look, sp.L)); return (T && UNIT_INSERT_THEMES[T.unitTheme]) || UNIT_INSERT_THEMES.lincoln; }
+    // LU_LOOKA_START — a notebook with colour sets keeps its unit colours as palette tokens: painted in the kid's look
+    if (GENERATORS[kid] && GENERATORS[kid].lookPalette && UNIT_INSERT_THEMES[kid]) return luPaintObj(UNIT_INSERT_THEMES[kid], GENERATORS[kid].lookPalette(look));
+    // LU_LOOKA_END
     if (GENERATORS[kid] && UNIT_INSERT_THEMES[kid]) return UNIT_INSERT_THEMES[kid];
     return UNIT_INSERT_THEMES.generic;
   }
@@ -5446,11 +5937,13 @@ ${extraStrip || ""}
     if (qbPlan && qbPlan.before) qbPlan = null;
     var cvPlan = lnConvBankPlan(ctx.convBank, wn, schoolDays);      // …and her conventions bank replaces the built-in fix-the-sentence items
     if (cvPlan && cvPlan.before) cvPlan = null;
+    var lr3 = lr3Week(ctx, schoolDays, { k: "ln", wn: wn, dates: datesMap, emoji: cfg.theme_emoji || "🐍", pad: function () { return enPageNotes(T); } });   // NBLADREAD3: this week's Read and answer pages, or null
     schoolDays.forEach(function (day, i) {
       var dateStr = datesMap[day];
       var daySubjects = lnDaySubjects(tasks, student, day);
       var word = wbPlan ? wbPlan.words[i] : Object.assign({}, lnPick(LINCOLN_DATA.banks.words, weekNum, i)); if (!wbPlan) word.aas_level = cfg.aas_level;
       var q1 = (cqPlan && cfg.prep_slot_1 === "cogat_verbal") ? cqPlan.items[i] : lnPick(bank1, weekNum, i), q2 = (qbPlan && cfg.prep_slot_2 === "iowa_math") ? qbPlan.items[i] : lnPick(bank2, weekNum, i), q3 = (cvPlan && cfg.prep_slot_3 === "conventions") ? cvPlan.items[i] : lnPick(bank3, weekNum, i);
+      q2 = lnKidNameQ(q2, ctx, cfg);   // LN_KIDNAME: the kid's own name in five built-in number questions
       dailyPages.push(lnDailyPage(day, dateStr, weekNum, cfg, daySubjects, skillSubjects, word, q1, q2, q3,
         xpStrip(pagesForDay(ctx, "lincoln", day), "#2d6a4f", "#f2faf5", "#1a3a2a")));
       dayAssignments.push({ day: day, date: dateStr, word: word, q1: q1, q2: q2, q3: q3 });
@@ -5472,6 +5965,7 @@ ${extraStrip || ""}
       var dgd = dgPlan && dgPlan.byDay[schoolDays[i]];
       if (dgd) parts.push(nbTag(ctx, dgStudentPage("lincoln", dgd, wn, dgTitle), schoolDays[i], dgTitle));   // the day's Daily Grams page rides right behind the daily page
       if (i < dailyPages.length - 1) { if (bbOn) parts.push(nbTag(ctx, lnBrainBreakPage(i + 1, wn), schoolDays[i], "Brain break")); } else parts.push(nbTag(ctx, lnCreativePage(wn), schoolDays[i], "Creative page"));
+      lr3Push(ctx, parts, lr3, schoolDays[i]);   // NBLADREAD3: this day's Read and answer page(s), right behind the day's own pages
     });
     parts.push(nbTag(ctx, eowH, "last", "End of week"));
     var student_html = lnFullHtml(cfg.student_short + "'s Notebook — Week " + weekNum, parts.join("\n\n\n"));
@@ -5487,6 +5981,7 @@ ${extraStrip || ""}
     if (cqPlan) out.cogatBankCursor = cqPlan.cursor;
     if (qbPlan) out.quantBankCursor = qbPlan.cursor;
     if (cvPlan) out.convBankCursor = cvPlan.cursor;
+    if (lr3) lr3Finish(out, lr3, weekDates);   // NBLADREAD3: its CSS, the parent page with the answers, the place to save
     return out;
   }
 
@@ -5502,7 +5997,7 @@ ${extraStrip || ""}
    * ========================================================================== */
 
   var ELLIS_CSS = "\n<style>\n@page { size: letter portrait; margin: 0; }\n:root {\n  --tf-dark:      #0A1628;\n  --tf-navy:      #142038;\n  --tf-mid:       #1C3256;\n  --tf-red:       #C41E1E;\n  --tf-red-lt:    #E03030;\n  --tf-yellow:    #F5C200;\n  --tf-silver:    #8EA5C4;\n  --tf-silver-lt: #B8CDDF;\n  --tf-light:     #EBF0F7;\n  --tf-white:     #F9FBFD;\n  --acc-read:     #1A3A6E;\n  --acc-lang:     #5A1A1A;\n  --acc-math:     #0D4A2A;\n}\n/* PRINT-TUNED PALETTE \u2014 applies only when printing; screen stays vivid.\n   Clean the near-black navies (less muddy on inkjet) and deepen the yellow (weakest ink). */\n@media print {\n  :root {\n    --tf-dark:   #16273f;\n    --tf-navy:   #1c2e49;\n    --tf-mid:    #25416b;\n    --tf-yellow: #e0a800;\n  }\n}\n* { box-sizing:border-box; margin:0; padding:0; }\n@media print {\n  body { -webkit-print-color-adjust:exact; print-color-adjust:exact; background:white !important; }\n  .page { page-break-after:always; margin:0 !important; }\n  .page:last-of-type { page-break-after:avoid; }\n  .page-label { display:none; }\n}\nbody { background:#3a3a3a; font-family:'Nunito',sans-serif; font-size:10.5px; color:#1a1a2e; }\n.page { width:8.5in; height:11in; background:var(--tf-white); margin:0 auto 24px;\n        display:flex; flex-direction:column; overflow:hidden; }\n\n/* \u2500\u2500 header \u2500\u2500 */\n.page-header { height:68px; flex-shrink:0; background:var(--tf-dark);\n  background-image:linear-gradient(rgba(255,255,255,0.025) 1px,transparent 1px);\n  background-size:100% 16px; display:flex; align-items:center; gap:14px;\n  padding:0 22px; position:relative; }\n.page-header::before { content:''; position:absolute; top:0; left:0; right:0; height:4px;\n  background:linear-gradient(90deg,var(--tf-red) 0%,var(--tf-yellow) 40%,var(--tf-red) 100%); }\n.page-header::after  { content:''; position:absolute; bottom:0; left:0; right:0; height:2px;\n  background:linear-gradient(90deg,transparent,var(--tf-red) 20%,var(--tf-yellow) 50%,var(--tf-red) 80%,transparent);\n  opacity:0.55; }\n.logo-slot { width:48px; height:52px; flex-shrink:0; display:flex; align-items:center; justify-content:center; }\n.logo-slot img { width:48px; height:52px; object-fit:contain; }\n.hdr-divider { width:1px; height:40px; background:rgba(245,194,0,0.25); flex-shrink:0; }\n.header-titles { flex:1; }\n.header-academy { font-family:'Orbitron',sans-serif; font-size:8px; font-weight:600;\n  color:var(--tf-silver); letter-spacing:0.22em; text-transform:uppercase; margin-bottom:3px; }\n.header-main { font-family:'Orbitron',sans-serif; font-size:19px; font-weight:900;\n  color:#fff; letter-spacing:0.04em; text-transform:uppercase; line-height:1; }\n.header-main .hl { color:var(--tf-yellow); }\n.hdr-chevron { color:var(--tf-red); font-size:22px; flex-shrink:0; opacity:0.7; }\n.header-info { flex-shrink:0; text-align:right; }\n.header-tag { font-family:'Orbitron',sans-serif; font-size:7px; color:var(--tf-silver);\n  letter-spacing:0.2em; text-transform:uppercase; display:block; margin-bottom:3px; }\n.header-week-badge { background:var(--tf-red); color:#fff; font-family:'Orbitron',sans-serif;\n  font-size:13px; font-weight:700; letter-spacing:0.1em; padding:3px 10px;\n  border-radius:2px; display:inline-block; }\n.header-sub-info { font-family:'Orbitron',sans-serif; font-size:7px; color:var(--tf-silver);\n  letter-spacing:0.12em; margin-top:3px; }\n\n/* \u2500\u2500 body \u2500\u2500 */\n.page-body { flex:1; overflow:hidden; padding:6px 20px 5px;\n  display:flex; flex-direction:column; gap:2px; }\n\n/* \u2500\u2500 section labels \u2500\u2500 */\n.sec-label { font-family:'Orbitron',sans-serif; font-size:7.5px; font-weight:700;\n  letter-spacing:0.18em; text-transform:uppercase; padding:1px 8px 1px 5px;\n  border-radius:2px; display:inline-flex; align-items:center; gap:5px;\n  margin-bottom:1px; flex-shrink:0; }\n.sec-label::before { content:'\u25b6'; font-size:5.5px; opacity:0.8; }\n.sec-red   { background:var(--tf-red);    color:#fff; }\n.sec-navy  { background:var(--tf-dark);   color:var(--tf-silver-lt); }\n.sec-gold  { background:var(--tf-yellow); color:var(--tf-dark); }\n.sec-green { background:#0D4A2A;          color:#a8e6c0; }\n.sec-lang  { background:var(--acc-lang);  color:#ffcccc; }\n\n/* \u2500\u2500 cards \u2500\u2500 */\n.card { border-radius:3px; padding:4px 9px; }\n.card-read { background:#ddeeff; border-left:3px solid var(--acc-read); }\n.card-lang { background:#ffe8e8; border-left:3px solid var(--tf-red); }\n.card-math { background:#daf0e6; border-left:3px solid var(--acc-math); }\n.card-word { background:#fff3c0; border-left:3px solid var(--tf-yellow); }\n.card-sub  { background:#eef0fb; border-left:3px solid #3344aa; }\n\n/* \u2500\u2500 beginning / closing bookends \u2014 make the Morning & Closing Notebook obvious \u2500\u2500 */\n.bookend { display:flex; align-items:center; gap:10px; border-radius:3px; padding:3px 12px;\n  flex-shrink:0; border:2px solid var(--tf-dark); margin-bottom:1px; }\n.bookend-start { background:linear-gradient(135deg,#fff3c0,#fffaf0); border-color:var(--tf-yellow); }\n.bookend-close { background:linear-gradient(135deg,#dde7f5,#eef4fb); border-color:var(--tf-mid); }\n.bookend-icon { font-size:18px; line-height:1; flex-shrink:0; }\n.bookend-title { font-family:'Orbitron',sans-serif; font-size:12px; font-weight:900; color:var(--tf-dark);\n  letter-spacing:0.04em; text-transform:uppercase; line-height:1.1; }\n.bookend-sub { font-family:'Orbitron',sans-serif; font-size:7px; font-weight:600; color:var(--tf-mid);\n  letter-spacing:0.1em; text-transform:uppercase; margin-top:2px; }\n.bookend-badge { margin-left:auto; font-family:'Orbitron',sans-serif; font-size:8px; font-weight:700;\n  letter-spacing:0.08em; text-transform:uppercase; color:#fff; background:var(--tf-red);\n  padding:3px 9px; border-radius:2px; flex-shrink:0; }\n.bookend-start .bookend-badge { background:var(--tf-yellow); color:var(--tf-dark); }\n\n/* \u2500\u2500 questions \u2500\u2500 */\n.q-tag { display:inline-flex; align-items:center; justify-content:center;\n  width:18px; height:18px; background:var(--tf-red); color:#fff;\n  border-radius:50%; font-family:'Orbitron',sans-serif; font-size:8px;\n  font-weight:700; flex-shrink:0; }\n.q-row  { display:flex; gap:6px; align-items:flex-start; margin-bottom:3px; }\n.q-text { font-size:9.5px; line-height:1.25; flex:1; }\n.choices { display:flex; flex-direction:column; gap:2px; margin-top:2px; margin-left:24px; }\n.choice-row { display:flex; align-items:center; gap:5px; font-size:9px; line-height:1.18; }\n.choice-letter { display:inline-flex; align-items:center; justify-content:center;\n  width:15px; height:15px; border:1.5px solid; border-radius:50%;\n  font-size:8px; font-weight:700; font-family:'Orbitron',sans-serif; flex-shrink:0; }\n.choice-letter.correct { background:var(--tf-red); color:#fff; border-color:var(--tf-red); }\n.choice-letter.plain   { border-color:#aaa; color:#555; }\n.passage-block { background:white; border:1px solid #c8d8ec; border-radius:3px;\n  padding:4px 7px; font-size:9px; line-height:1.28; margin-bottom:3px; }\n.passage-title { font-family:'Orbitron',sans-serif; font-size:7px; font-weight:700;\n  color:var(--acc-read); letter-spacing:0.1em; margin-bottom:3px; }\n.skill-note { background:rgba(28,50,86,0.07); border-left:2px solid var(--tf-silver);\n  padding:2px 6px; font-size:8.5px; color:#445; font-style:italic; margin-top:4px;\n  border-radius:0 2px 2px 0; }\n\n/* \u2500\u2500 write lines \u2500\u2500 */\n/* \u2500\u2500 2-col skill check \u2500\u2500 */\n.sc-grid { display:grid; grid-template-columns:1fr 1fr; gap:1px 6px; }\n.sc-item { display:flex; align-items:center; gap:4px; padding:2px 3px;\n  border-bottom:1px solid rgba(14,32,56,0.06); min-width:0; }\n.sc-subj { flex:1; font-size:8px; color:var(--tf-dark); font-weight:600;\n  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }\n.sc-bubbles { display:flex; gap:4px; flex-shrink:0; }\n\n.grat-item { display:flex; align-items:center; gap:7px; margin-bottom:2px; }\n.grat-num  { font-family:'Orbitron',sans-serif; font-size:10px; font-weight:700;\n  color:var(--tf-yellow); background:var(--tf-dark); width:18px; height:18px;\n  border-radius:50%; display:flex; align-items:center; justify-content:center;\n  flex-shrink:0; }\n.grat-line { flex:1; border-bottom:1.5px solid rgba(196,30,30,0.18); height:15px; }\n.write-line { height:22px; border-bottom:1px solid rgba(196,30,30,0.12);\n  background:linear-gradient(transparent 20px,rgba(245,194,0,0.07) 20px); margin-bottom:1px; }\n\n/* \u2500\u2500 mood \u2500\u2500 */\n.mood-row  { display:flex; gap:10px; align-items:center; }\n.mood-item { display:flex; flex-direction:column; align-items:center; }\n.mood-circle { width:24px; height:24px; border:2px solid var(--tf-red); border-radius:50%;\n  display:flex; align-items:center; justify-content:center; font-size:16px;\n  background:white; flex-shrink:0; }\n.mood-label { font-family:'Orbitron',sans-serif; font-size:5.5px; color:var(--tf-silver);\n  text-align:center; margin-top:2px; letter-spacing:0.05em; }\n\n/* \u2500\u2500 subjects checklist \u2500\u2500 */\n.sub-grid { display:grid; grid-template-columns:1fr 1fr; gap:3px 10px; }\n.sub-item { display:flex; align-items:center; gap:6px; font-size:9.5px; height:22px; }\n.sub-box  { width:14px; height:14px; border:2px solid var(--tf-red); border-radius:2px;\n  background:white; flex-shrink:0; }\n.sub-note { font-size:8px; color:#888; margin-left:auto; font-style:italic; }\n\n/* \u2500\u2500 word of day \u2500\u2500 */\n.word-big { font-family:'Orbitron',sans-serif; font-size:14px; font-weight:700;\n  color:var(--tf-dark); letter-spacing:0.05em; }\n.word-pos  { font-family:'Orbitron',sans-serif; font-size:6.5px; background:var(--tf-yellow);\n  color:var(--tf-dark); padding:1px 5px; border-radius:2px; margin-left:5px; letter-spacing:0.1em; }\n.word-def  { font-size:9.5px; color:#444; line-height:1.2; margin:2px 0 1px; }\n.word-ex   { font-size:9px; color:#555; font-style:italic; line-height:1.2; }\n.word-ex strong { font-style:normal; color:var(--tf-dark); font-weight:800; }\n\n/* \u2500\u2500 Iowa scores table \u2500\u2500 */\n.iowa-table { width:100%; border-collapse:collapse; }\n.iowa-table tr { border-bottom:1px solid rgba(14,32,56,0.08); }\n.iowa-table td { padding:2.5px 5px; font-size:9.5px; }\n.iowa-table .subj { font-weight:700; color:var(--tf-dark); }\n.iowa-table .stat { text-align:center; font-family:'Orbitron',sans-serif; font-size:8px; }\n.iowa-badge { display:inline-block; padding:1px 5px; border-radius:2px;\n  font-family:'Orbitron',sans-serif; font-size:6.5px; font-weight:700; letter-spacing:0.05em; }\n.badge-focus   { background:#C41E1E; color:#fff; }\n.badge-growing { background:#F5C200; color:#111; }\n.badge-strong  { background:#1a5c2e; color:#fff; }\n.badge-elite   { background:#0A1628; color:var(--tf-yellow); }\n\n/* \u2500\u2500 stat boxes \u2500\u2500 */\n.stat-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px; }\n.stat-box  { background:var(--tf-dark); border-radius:3px; padding:5px 6px;\n  text-align:center; border-top:2px solid var(--tf-red); }\n.stat-num  { font-family:'Orbitron',sans-serif; font-size:18px; font-weight:900;\n  color:#fff; line-height:1; }\n.stat-label { font-family:'Orbitron',sans-serif; font-size:6px; color:var(--tf-silver);\n  letter-spacing:0.15em; text-transform:uppercase; margin-top:2px; }\n\n/* \u2500\u2500 pacing \u2500\u2500 */\n.pace-item  { margin-bottom:2px; }\n.pace-label { font-family:'Orbitron',sans-serif; font-size:7px; color:var(--tf-dark);\n  letter-spacing:0.08em; display:flex; justify-content:space-between;\n  align-items:center; margin-bottom:2px; }\n.pace-track { height:10px; background:rgba(14,32,56,0.1); border-radius:2px; overflow:hidden; }\n.pace-fill  { height:100%; border-radius:2px; }\n\n/* \u2500\u2500 weekly schedule \u2500\u2500 */\n.sched-grid { display:grid; gap:4px; }\n.sched-day-col { border-radius:3px; overflow:hidden; border:1px solid rgba(14,32,56,0.12); }\n.sched-day-head { background:var(--tf-mid); color:#fff; padding:4px 8px;\n  font-family:'Orbitron',sans-serif; font-size:8px; font-weight:700;\n  letter-spacing:0.1em; display:flex; justify-content:space-between; align-items:baseline; }\n.sched-date { font-size:6.5px; opacity:0.6; font-weight:400; letter-spacing:0.05em; }\n.sched-tasks { background:white; padding:3px 6px; }\n.sched-task-row { font-size:8.5px; color:#1a1a2e; padding:1px 0;\n  border-bottom:1px solid #f0f0f0; line-height:1.3; }\n.sched-task-row:last-child { border-bottom:none; }\n.sched-mom-req   { color:#7a1a1a; }\n.sched-mom-maybe { color:#5a3a00; }\n\n/* \u2500\u2500 brain break \u2500\u2500 */\n.ws-table { border-collapse:collapse; }\n.ws-cell  { width:20px; height:20px; text-align:center; vertical-align:middle;\n  font-family:'Orbitron',sans-serif; font-size:9.5px; font-weight:600;\n  color:var(--tf-dark); border:0.5px solid rgba(14,32,56,0.1); }\n.bb-riddle-q    { font-size:9.5px; font-weight:700; color:var(--tf-dark); line-height:1.35; }\n.bb-riddle-line { height:18px; border-bottom:1px solid rgba(196,30,30,0.15); margin-top:3px; }\n.bb-riddle-ans  { font-size:7.5px; color:#bbb; font-style:italic; margin-top:1px; }\n.bb-scrambled   { font-family:'Orbitron',sans-serif; font-size:11px; font-weight:700;\n  color:var(--tf-red); letter-spacing:0.15em; }\n.bb-blank       { flex:1; border-bottom:1.5px solid rgba(14,32,56,0.25); height:18px; }\n.draw-box   { border:2px dashed rgba(196,30,30,0.35); border-radius:4px;\n  position:relative; flex:1; min-height:80px; }\n.draw-label { position:absolute; top:6px; left:10px; font-family:'Orbitron',sans-serif;\n  font-size:7px; color:rgba(196,30,30,0.35); letter-spacing:0.2em; text-transform:uppercase; }\n.wyr-card { background:var(--tf-light); border:1.5px solid var(--tf-silver);\n  border-radius:3px; padding:6px 8px; margin-bottom:5px; }\n.wyr-q    { font-size:9.5px; font-weight:700; color:var(--tf-dark); line-height:1.35; margin-bottom:4px; }\n.wyr-line { height:18px; border-bottom:1px solid rgba(196,30,30,0.15); }\n\n/* \u2500\u2500 daily skill status check \u2500\u2500 */\n.skill-check { width:100%; border-collapse:collapse; margin-top:5px;\n  border-top:1px solid rgba(196,30,30,0.18); padding-top:4px; }\n.skill-check thead tr th { font-family:'Orbitron',sans-serif; font-size:6px; font-weight:700;\n  color:var(--tf-silver); text-transform:uppercase; letter-spacing:0.07em;\n  padding:3px 3px 2px; text-align:center; border-bottom:1px solid rgba(196,30,30,0.2); }\n.skill-check thead tr th:first-child { text-align:left; min-width:80px; }\n.skill-check tbody tr td { padding:2px 3px; font-size:8.5px; color:var(--tf-dark); line-height:1.4; }\n.skill-check tbody tr td:not(:first-child) { text-align:center; }\n.skill-check tbody tr:not(:last-child) td { border-bottom:1px solid rgba(14,32,56,0.06); }\n.sk-bubble { width:13px; height:13px; border:1.5px solid rgba(196,30,30,0.45);\n  border-radius:50%; display:inline-block; vertical-align:middle; }\n\n/* \u2500\u2500 parent companion \u2500\u2500 */\n.companion-accent { height:3px; flex-shrink:0;\n  background:linear-gradient(90deg,var(--tf-red),var(--tf-yellow),var(--tf-red)); }\n.parent-badge { display:inline-block; font-family:'Orbitron',sans-serif; font-size:7px;\n  font-weight:700; letter-spacing:0.12em; color:var(--tf-dark); background:var(--tf-yellow);\n  padding:2px 8px; border-radius:2px; margin-left:8px; vertical-align:middle; }\n.constraint-banner { background:rgba(245,194,0,0.15); border:1.5px solid rgba(245,194,0,0.4);\n  border-radius:4px; padding:6px 10px; font-size:9px; color:var(--tf-dark);\n  margin-bottom:6px; flex-shrink:0; }\n.key-day  { font-family:'Orbitron',sans-serif; font-size:11px; font-weight:700; color:var(--tf-dark); }\n.key-date { font-family:'Orbitron',sans-serif; font-size:7px; color:var(--tf-silver);\n  letter-spacing:0.08em; margin-left:6px; }\n.key-row  { display:flex; align-items:baseline; gap:8px; padding:3px 0;\n  border-bottom:1px solid rgba(14,32,56,0.08); font-size:9.5px; }\n.key-row:last-child { border-bottom:none; }\n.key-label { font-family:'Orbitron',sans-serif; font-size:7px; color:var(--tf-silver);\n  text-transform:uppercase; letter-spacing:0.08em; min-width:52px; flex-shrink:0; }\n.key-ans  { font-weight:700; color:var(--tf-dark); }\n.key-sub  { color:#888; font-size:9px; }\n.record-box  { border:1.5px solid rgba(14,32,56,0.15); border-radius:4px; padding:7px 10px; }\n.record-day  { font-family:'Orbitron',sans-serif; font-size:9px; font-weight:700;\n  color:var(--tf-red); margin-bottom:5px; }\n.record-line { height:18px; border-bottom:1px solid rgba(14,32,56,0.12); margin-bottom:1px; }\n.carry-box   { border:2px dashed rgba(14,32,56,0.2); border-radius:4px; padding:8px 12px; }\n.carry-title { font-family:'Orbitron',sans-serif; font-size:8px; font-weight:700;\n  color:var(--tf-red); letter-spacing:0.1em; margin-bottom:6px; }\n\n/* \u2500\u2500 footer \u2500\u2500 */\n.page-footer { background:var(--tf-dark); height:18px; display:flex; align-items:center;\n  justify-content:space-between; padding:0 22px; flex-shrink:0;\n  border-top:1px solid var(--tf-red); }\n.footer-text { font-family:'Orbitron',sans-serif; font-size:6.5px; color:var(--tf-silver);\n  letter-spacing:0.2em; text-transform:uppercase; }\n</style>\n";              // full _css(), already wrapped in <style>
-  var ELLIS_DATA = {"banks": {"passages": [{"id": "p01", "title": "📡 The Bridge at Sector Seven", "passage": "Optimus Prime stood at the edge of the bridge. The Decepticons had already taken the energon cubes from the warehouse. He knew his team was counting on him. <em>A good leader doesn't rush in,</em> he thought. <em>A good leader makes a plan.</em> He turned to Bumblebee. \"We go in quiet,\" he said. \"No blasters until we have to.\"", "q1_text": "What can you figure out about Optimus Prime from this story?", "q1_choices": [["A", "He is scared of the Decepticons."], ["B", "He thinks carefully before acting."], ["C", "He wants Bumblebee to fight alone."], ["D", "He does not care about his team."]], "q1_ans": "B", "q1_skill": "Making inferences from character actions and words", "q2_text": "Why does Optimus Prime say \"No blasters until we have to\"?", "q2_choices": [["A", "He forgot to bring his blaster."], ["B", "Bumblebee is too young to use a blaster."], ["C", "He wants the mission to stay quiet and controlled."], ["D", "The warehouse doors are locked."]], "q2_ans": "C", "q2_skill": "Author's purpose / character motivation"}, {"id": "p02", "title": "📡 Bumblebee's Choice", "passage": "Bumblebee found a small injured bird near the base. He could keep moving — the mission was urgent — or he could stop. He looked at the bird. It was shaking. <em>Autobots protect all living things,</em> he remembered. He set down his equipment and carefully moved the bird to a safe spot under the roots of a large tree. He was two minutes late. Optimus said nothing, but he nodded.", "q1_text": "What does Bumblebee's choice tell you about him?", "q1_choices": [["A", "He doesn't care about his mission."], ["B", "He is kind even when it costs him time."], ["C", "He is afraid of Optimus Prime."], ["D", "He forgot where the base was."]], "q1_ans": "B", "q1_skill": "Inferring character traits from actions", "q2_text": "Why does Optimus nod at the end of the story?", "q2_choices": [["A", "He is telling Bumblebee to go back and get the bird."], ["B", "He is showing he approves of what Bumblebee did."], ["C", "He is angry and doesn't want to speak."], ["D", "He agrees the mission went perfectly."]], "q2_ans": "B", "q2_skill": "Inferring meaning from a character's action"}, {"id": "p03", "title": "📡 The Lost Signal", "passage": "Jazz picked up a weak signal from deep in the forest. It could be a Decepticon trap or it could be a survivor calling for help. He had no way to know for sure. He thought about turning back. Then he thought about what it would feel like to leave someone behind. He kept walking toward the signal.", "q1_text": "What is the main problem Jazz faces in this story?", "q1_choices": [["A", "His radio is broken and he cannot call for help."], ["B", "He must decide whether to follow a signal that might be dangerous."], ["C", "He is lost in the forest and cannot find his way out."], ["D", "The Decepticons have already captured his team."]], "q1_ans": "B", "q1_skill": "Identifying central conflict / problem", "q2_text": "What most likely makes Jazz keep walking toward the signal?", "q2_choices": [["A", "He knows the signal is safe."], ["B", "Optimus Prime ordered him to go."], ["C", "He does not want to abandon someone who might need help."], ["D", "The forest path only goes one direction."]], "q2_ans": "C", "q2_skill": "Inferring motivation from context"}, {"id": "p04", "title": "📡 Ironhide's Lesson", "passage": "Ironhide had been a warrior for a long time. Young Autobots often asked him how he stayed so strong. He always gave the same answer: \"I don't win every fight. I just never stop getting up.\" One cadet thought Ironhide meant it was fine to lose. But another cadet understood. She wrote those words on her practice wall and read them every morning.", "q1_text": "What does Ironhide mean when he says \"I just never stop getting up\"?", "q1_choices": [["A", "He has never lost a fight in his life."], ["B", "He always wakes up early for practice."], ["C", "His strength comes from not giving up after failure."], ["D", "He is too heavy to stay on the ground."]], "q1_ans": "C", "q1_skill": "Inferring meaning of figurative / idiomatic language", "q2_text": "How are the two cadets different in the story?", "q2_choices": [["A", "One is stronger; the other is weaker."], ["B", "One misunderstands the lesson; the other truly understands it."], ["C", "One likes Ironhide; the other does not."], ["D", "One writes on the wall; the other erases it."]], "q2_ans": "B", "q2_skill": "Compare and contrast characters / details"}, {"id": "p05", "title": "📡 Two Sides of Cybertron", "passage": "On Cybertron, the Autobots and Decepticons did not always fight. Long ago, they built cities together. They shared their energy and their ideas. Then one group decided that power was more important than peace. The war began slowly — first with arguments, then with choices, and finally with weapons. Ratchet, the medic, often said: \"The saddest part of any war is that it didn't have to happen.\"", "q1_text": "According to the passage, how did the war on Cybertron begin?", "q1_choices": [["A", "The Autobots attacked the Decepticons without warning."], ["B", "It started slowly with arguments and choices before turning into fighting."], ["C", "A meteor hit Cybertron and divided the planet in two."], ["D", "The Decepticons ran out of energon and became desperate."]], "q1_ans": "B", "q1_skill": "Identifying sequence / cause and effect", "q2_text": "What does Ratchet's quote most likely mean?", "q2_choices": [["A", "Wars are always caused by meteors."], ["B", "Ratchet is happy the war happened."], ["C", "The war could have been avoided if different choices had been made."], ["D", "Ratchet does not know how the war started."]], "q2_ans": "C", "q2_skill": "Inferring meaning from a character's statement"}, {"id": "p06", "title": "📡 The Energon Garden", "passage": "Wheeljack had an idea no one had tried before. Instead of searching for energon, why not grow it? He spent three months building a special chamber. Many Autobots laughed. But when the first energon crystals appeared, those same Autobots came back to congratulate him. \"The ones who try strange things,\" Wheeljack said with a grin, \"are the ones who find new answers.\"", "q1_text": "What lesson does this story teach?", "q1_choices": [["A", "Energon is easy to find if you look hard enough."], ["B", "Trying new ideas, even ones that seem strange, can lead to success."], ["C", "Autobots should always laugh at each other's plans."], ["D", "Growing crystals takes exactly three months."]], "q1_ans": "B", "q1_skill": "Identifying theme / central message", "q2_text": "How do the other Autobots' feelings change from the beginning to the end?", "q2_choices": [["A", "They go from excited to disappointed."], ["B", "They go from confused to angry."], ["C", "They go from doubtful and mocking to congratulating Wheeljack."], ["D", "They stay the same throughout the story."]], "q2_ans": "C", "q2_skill": "Tracking change in character reaction across a text"}, {"id": "p07", "title": "📡 Ratchet's Promise", "passage": "Ratchet made a promise the day he became a medic: he would help any living thing, Autobot or Decepticon. One night, a wounded Decepticon scout dragged itself to the Autobot base. The other Autobots raised their weapons. Ratchet stepped forward. \"Stand down,\" he said quietly. \"A medic keeps his promise.\"", "q1_text": "What does Ratchet's action show about his character?", "q1_choices": [["A", "He is friends with the Decepticons."], ["B", "He is afraid of the other Autobots."], ["C", "He keeps his promises even when it is difficult."], ["D", "He thinks the Decepticons are always good."]], "q1_ans": "C", "q1_skill": "Inferring character trait from action", "q2_text": "Why do the other Autobots raise their weapons?", "q2_choices": [["A", "They are practicing their aim."], ["B", "They are threatened by the presence of a Decepticon."], ["C", "Ratchet asked them to."], ["D", "They want to help the wounded Decepticon."]], "q2_ans": "B", "q2_skill": "Using context to infer a character's reason"}, {"id": "p08", "title": "📡 The Map Inside", "passage": "Perceptor could remember every map he had ever seen. Other Autobots relied on computers to navigate. Perceptor just closed his eyes. During the power outage at the base, when all systems went dark, it was Perceptor who led the team through the tunnels safely. He did not say \"I told you so.\" He just kept walking, calling out each turn before they reached it.", "q1_text": "How is Perceptor different from the other Autobots?", "q1_choices": [["A", "He is the fastest runner on the team."], ["B", "He navigates from memory instead of relying on computers."], ["C", "He built the tunnels under the base."], ["D", "He is the only one who can fix the power systems."]], "q1_ans": "B", "q1_skill": "Compare and contrast / identifying a character's unique trait", "q2_text": "What does \"He did not say 'I told you so'\" tell you about Perceptor?", "q2_choices": [["A", "He forgot he had warned the team."], ["B", "He was too scared to speak."], ["C", "He is humble and focused on helping, not on being right."], ["D", "He disagreed with the team's decision."]], "q2_ans": "C", "q2_skill": "Inferring character trait from what a character does NOT do"}], "lang": [{"id": "l01", "bad": "\"yesterday me and bumblebee finded the energon cube in the old building\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Yesterday me and Bumblebee found the energon cube in the old building."], ["B", "Yesterday Bumblebee and I found the energon cube in the old building."], ["C", "Yesterday Bumblebee and me finded the Energon cube in the old building."], ["D", "Yesterday I and Bumblebee found the energon cube in the old building."]], "answer": "B", "errors": "capital letter · subject pronoun (I not me) · irregular past tense (found)"}, {"id": "l02", "bad": "\"optimus prime dont want nobody to get hurt during the mission\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Optimus Prime doesn't want nobody to get hurt during the mission."], ["B", "Optimus Prime don't want anyone to get hurt during the mission."], ["C", "Optimus Prime doesn't want anyone to get hurt during the mission."], ["D", "optimus prime doesn't want anyone to get hurt during the mission."]], "answer": "C", "errors": "capital letter · subject-verb agreement (doesn't) · double negative (nobody→anyone)"}, {"id": "l03", "bad": "\"the three autobots — jazz bumblebee and ironhide — runned to the warehouse\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "The three Autobots — Jazz, Bumblebee, and Ironhide — ran to the warehouse."], ["B", "The three autobots — Jazz, Bumblebee, and Ironhide — ran to the warehouse."], ["C", "The three Autobots — Jazz Bumblebee and Ironhide — ran to the warehouse."], ["D", "The three Autobots — Jazz, Bumblebee, and Ironhide — runned to the warehouse."]], "answer": "A", "errors": "capital (Autobots) · commas in series · irregular past tense (ran)"}, {"id": "l04", "bad": "\"bumblebee said im going to protect you no matter what\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Bumblebee said, \"I'm going to protect you no matter what.\""], ["B", "bumblebee said \"Im going to protect you no matter what.\""], ["C", "Bumblebee said \"Im going to protect you, no matter what\""], ["D", "Bumblebee said, I'm going to protect you no matter what."]], "answer": "A", "errors": "capital letter · comma before quoted speech · quotation marks · apostrophe in I'm"}, {"id": "l05", "bad": "\"she holded the energon crystal careful so it wouldnt break\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "She held the energon crystal careful so it wouldn't break."], ["B", "She held the energon crystal carefully so it wouldn't break."], ["C", "She holded the energon crystal carefully so it wouldn't break."], ["D", "She held the energon crystal carefully so it would'nt break."]], "answer": "B", "errors": "irregular past tense (held) · adverb form (carefully) · apostrophe in wouldn't"}, {"id": "l06", "bad": "\"the decepticons flyed over the mountains and landed near the river\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "The Decepticons flyed over the mountains and landed near the river."], ["B", "The decepticons flew over the mountains and landed near the river."], ["C", "The Decepticons flew over the mountains and landed near the river."], ["D", "The Decepticons flew over the Mountains and landed near the river."]], "answer": "C", "errors": "capital (Decepticons) · irregular past tense (flew) · no capital for common noun (mountains)"}, {"id": "l07", "bad": "\"me and my sister seen optimus prime at the movie theater last saturday\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Me and my sister saw Optimus Prime at the movie theater last Saturday."], ["B", "My sister and me seen Optimus Prime at the movie theater last Saturday."], ["C", "My sister and I saw Optimus Prime at the movie theater last Saturday."], ["D", "My sister and I seen Optimus Prime at the movie theater last Saturday."]], "answer": "C", "errors": "subject pronoun (My sister and I) · irregular past tense (saw) · capital (Optimus Prime, Saturday)"}, {"id": "l08", "bad": "\"ratchet the medic fixed ironhides arm quick after the battle\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Ratchet the medic, fixed Ironhide's arm quickly after the battle."], ["B", "Ratchet, the medic, fixed Ironhide's arm quickly after the battle."], ["C", "Ratchet, the medic, fixed Ironhides arm quickly after the battle."], ["D", "Ratchet, the medic, fixed Ironhide's arm quick after the battle."]], "answer": "B", "errors": "commas around appositive · possessive apostrophe (Ironhide's) · adverb form (quickly)"}, {"id": "l09", "bad": "\"its important to keep your promises because trust is hard to rebuilded\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "It's important to keep your promises because trust is hard to rebuild."], ["B", "Its important to keep your promises because trust is hard to rebuild."], ["C", "It's important to keep your promises, because trust is hard to rebuilded."], ["D", "It's important to keep your promises because trust is hard to rebuilded."]], "answer": "A", "errors": "apostrophe in it's · no comma before because (essential clause) · verb form (rebuild, not rebuilded)"}, {"id": "l10", "bad": "\"when the alarm went off everyone runned to they positions in the base\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "When the alarm went off, everyone ran to their positions in the base."], ["B", "When the alarm went off everyone ran to their positions in the base."], ["C", "When the alarm went off, everyone ran to they positions in the base."], ["D", "When the alarm went off, everyone runned to their positions in the base."]], "answer": "A", "errors": "comma after intro clause · irregular past tense (ran) · pronoun (their not they)"}, {"id": "l11", "bad": "\"both of the boys wanted to watch the transformers movie but there parents said no\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Both of the boys wanted to watch the Transformers movie, but their parents said no."], ["B", "Both of the boys wanted to watch the Transformers movie but there parents said no."], ["C", "Both of the boys wanted to watch the transformers movie, but their parents said no."], ["D", "Both of the boys wanted to watch the Transformers Movie, but their parents said no."]], "answer": "A", "errors": "capital (Transformers) · comma before coordinating conjunction · there/their"}, {"id": "l12", "bad": "\"the fastest autobot on cybertron is bumblebee he can outrun any decepticon\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "The fastest Autobot on Cybertron is Bumblebee. He can outrun any Decepticon."], ["B", "The fastest Autobot on Cybertron is Bumblebee, he can outrun any Decepticon."], ["C", "The fastest autobot on Cybertron is Bumblebee. He can outrun any Decepticon."], ["D", "The fastest Autobot on cybertron is Bumblebee. He can outrun any Decepticon."]], "answer": "A", "errors": "capitals (Autobot, Cybertron, Decepticon) · run-on sentence → period between clauses"}], "math": [{"id": "m01", "q": "Bumblebee collected energon cubes for 6 days. He collected 7 cubes each day. How many cubes did he collect in all?", "choices": [["A", "36"], ["B", "40"], ["C", "42"], ["D", "48"]], "answer": "C", "skill": "Multiplication facts", "work": "6 × 7 = ?"}, {"id": "m02", "q": "The Autobots had 48 energon cubes. They split them equally among 6 teams. How many cubes did each team get?", "choices": [["A", "6"], ["B", "7"], ["C", "8"], ["D", "9"]], "answer": "C", "skill": "Division facts / equal groups", "work": "48 ÷ 6 = ?"}, {"id": "m03", "q": "Optimus Prime drove 127 miles on Monday and 94 miles on Tuesday. How many miles did he drive in all?", "choices": [["A", "211"], ["B", "221"], ["C", "223"], ["D", "231"]], "answer": "B", "skill": "3-digit addition with regrouping", "work": "127 + 94 = ?"}, {"id": "m04", "q": "There were 215 Autobots. After the battle, 78 needed repairs. How many Autobots did NOT need repairs?", "choices": [["A", "127"], ["B", "137"], ["C", "143"], ["D", "147"]], "answer": "B", "skill": "3-digit subtraction with regrouping", "work": "215 − 78 = ?"}, {"id": "m05", "q": "Bumblebee's tank holds 24 gallons of fuel. He used ¾ of the tank on one mission. How many gallons did he use?", "choices": [["A", "6"], ["B", "12"], ["C", "18"], ["D", "21"]], "answer": "C", "skill": "Fraction of a whole number", "work": "¾ × 24 = ?"}, {"id": "m06", "q": "Ironhide is 32 feet tall. Jazz is 25 feet tall. How much taller is Ironhide than Jazz?", "choices": [["A", "5 ft"], ["B", "6 ft"], ["C", "7 ft"], ["D", "8 ft"]], "answer": "C", "skill": "Subtraction / comparison", "work": "32 − 25 = ?"}, {"id": "m07", "q": "Each Autobot needs 9 energon cubes per day. There are 8 Autobots at the base. How many cubes are needed per day in all?", "choices": [["A", "63"], ["B", "72"], ["C", "81"], ["D", "56"]], "answer": "B", "skill": "Multiplication facts", "work": "9 × 8 = ?"}, {"id": "m08", "q": "Ratchet has 5 repair kits. Each kit has 12 tools. How many tools does he have in all?", "choices": [["A", "55"], ["B", "60"], ["C", "65"], ["D", "70"]], "answer": "B", "skill": "Multiplication facts / arrays", "work": "5 × 12 = ?"}, {"id": "m09", "q": "The energon pipeline is 3 km long. The Autobots have repaired ⅓ of it. How many km have they repaired?", "choices": [["A", "1 km"], ["B", "2 km"], ["C", "1.5 km"], ["D", "3 km"]], "answer": "A", "skill": "Unit fraction of a whole number", "work": "⅓ × 3 = ?"}, {"id": "m10", "q": "Wheeljack made 4 batches of energon crystals. Each batch had 15 crystals. He gave away 18 crystals. How many does he have left?", "choices": [["A", "32"], ["B", "38"], ["C", "42"], ["D", "47"]], "answer": "C", "skill": "Multi-step: multiplication then subtraction", "work": "(4 × 15) − 18 = ?"}, {"id": "m11", "q": "A box holds 9 energon cubes. Bumblebee needs 63 cubes. How many full boxes does he need?", "choices": [["A", "5"], ["B", "6"], ["C", "7"], ["D", "8"]], "answer": "C", "skill": "Division / real-world division", "work": "63 ÷ 9 = ?"}, {"id": "m12", "q": "The Autobot base is a rectangle 40 feet long and 25 feet wide. What is the perimeter?", "choices": [["A", "65 ft"], ["B", "100 ft"], ["C", "120 ft"], ["D", "130 ft"]], "answer": "D", "skill": "Perimeter of a rectangle", "work": "2 × (40 + 25) = ?"}, {"id": "m13", "q": "Jazz traveled 56 miles in 7 equal trips. How far was each trip?", "choices": [["A", "6 mi"], ["B", "7 mi"], ["C", "8 mi"], ["D", "9 mi"]], "answer": "C", "skill": "Division: equal groups", "work": "56 ÷ 7 = ?"}, {"id": "m14", "q": "Optimus Prime has 3 trucks. Each truck can carry 250 pounds. How many pounds can all 3 trucks carry?", "choices": [["A", "600 lbs"], ["B", "700 lbs"], ["C", "750 lbs"], ["D", "800 lbs"]], "answer": "C", "skill": "Multiplication with multiples of 10/100", "work": "3 × 250 = ?"}, {"id": "m15", "q": "A missions log shows 145 missions in January and 128 in February. How many missions total?", "choices": [["A", "263"], ["B", "271"], ["C", "273"], ["D", "283"]], "answer": "C", "skill": "3-digit addition", "work": "145 + 128 = ?"}], "words": [{"id": "v01", "word": "TRANSFORM", "pos": "verb", "def": "To change completely from one form into another.", "ex": "Optimus Prime can <strong>transform</strong> from a robot into a truck in seconds.", "root": "Latin trans- (across) + formare (to shape)", "word_family": ["transformation", "transformed", "transformer", "transforming"]}, {"id": "v02", "word": "ENERGIZE", "pos": "verb", "def": "To give energy or power to something.", "ex": "The energon cube will <strong>energize</strong> all the Autobots for the mission.", "root": "Greek energeia (activity) — en- (in) + ergon (work)", "word_family": ["energy", "energized", "energetic", "energizing"]}, {"id": "v03", "word": "DETECT", "pos": "verb", "def": "To discover or notice something, especially something hard to find.", "ex": "Jazz used his sensors to <strong>detect</strong> the hidden Decepticon signal.", "root": "Latin detectus — de- (un-) + tegere (to cover) → to uncover", "word_family": ["detection", "detective", "detector", "detected", "undetected"]}, {"id": "v04", "word": "ASSEMBLE", "pos": "verb", "def": "To come together or bring things together in one place.", "ex": "Optimus Prime called the team to <strong>assemble</strong> at the base.", "root": "Old French assembler — ad- (to) + simul (together)", "word_family": ["assembly", "assembled", "assembling", "reassemble", "assemblage"]}, {"id": "v05", "word": "DECODE", "pos": "verb", "def": "To figure out the meaning of a secret or hidden message.", "ex": "Perceptor worked hard to <strong>decode</strong> the Decepticon transmission.", "root": "de- (reverse) + code (system of signals)", "word_family": ["decoding", "decoder", "decoded", "encode", "code", "codebreaker"]}, {"id": "v06", "word": "TRANSMIT", "pos": "verb", "def": "To send a message or signal from one place to another.", "ex": "Bumblebee used his radio to <strong>transmit</strong> a warning to Optimus Prime.", "root": "Latin trans- (across) + mittere (to send)", "word_family": ["transmission", "transmitted", "transmitter", "transmitting", "submit", "omit"]}, {"id": "v07", "word": "DEFEND", "pos": "verb", "def": "To protect something or someone from danger.", "ex": "The Autobots gathered to <strong>defend</strong> the city from the Decepticons.", "root": "Latin defendere — de- (away) + fendere (to strike)", "word_family": ["defense", "defensive", "defender", "defended", "offend", "fend"]}, {"id": "v08", "word": "CONVERT", "pos": "verb", "def": "To change something from one form or use to another.", "ex": "Wheeljack figured out how to <strong>convert</strong> sunlight into energon.", "root": "Latin convertere — con- (together) + vertere (to turn)", "word_family": ["conversion", "converted", "converter", "convertible", "revert", "divert", "invert"]}, {"id": "v09", "word": "MONITOR", "pos": "verb / noun", "def": "To watch or check something carefully over time.", "ex": "Ratchet kept a close watch to <strong>monitor</strong> Ironhide's injury.", "root": "Latin monere (to warn, to advise)", "word_family": ["monitoring", "monitored", "monitor (screen)", "admonish", "premonition"]}, {"id": "v10", "word": "MISSION", "pos": "noun", "def": "An important task or job that someone is sent to do.", "ex": "Every Autobot trained hard to be ready for the next <strong>mission</strong>.", "root": "Latin missio — mittere (to send)", "word_family": ["missionary", "commission", "omission", "permission", "submission", "transmit"]}, {"id": "v11", "word": "STRATEGY", "pos": "noun", "def": "A careful plan for reaching a goal.", "ex": "Optimus Prime thought of a clever <strong>strategy</strong> to outsmart the enemy.", "root": "Greek strategos — stratos (army) + agein (to lead)", "word_family": ["strategic", "strategist", "strategize", "strategies", "tactics"]}, {"id": "v12", "word": "PRECISION", "pos": "noun", "def": "Doing something exactly right, with no mistakes.", "ex": "Ironhide's aim was known for its <strong>precision</strong> — he never missed.", "root": "Latin praecisus — prae- (before) + caedere (to cut) → cut short, exact", "word_family": ["precise", "precisely", "imprecise", "precision-made", "accuracy"]}]}, "pace_map": {"singapore_e": "Singapore Math 3B", "reflex": "Reflex Math", "ttrs_e": "TTRS", "lang_smarts": "Language Smarts", "nzk_e": "NZK", "hwt": "HWT", "daily_sci": "Daily Science", "daily_geo": "Daily Geography", "math_reason": "Math Reasoning", "eggspress_e": "Reading Eggspress", "rosetta": "Rosetta Stone"}, "pace_priority": ["singapore_e", "lang_smarts", "math_reason", "ttrs_e", "reflex", "daily_sci"], "theme": {"name": "Ellis", "grade": "4th Grade", "body_font": "'DM Sans',system-ui,sans-serif", "display_font": "'Orbitron',sans-serif", "header_bg": "#0A1628", "eyebrow": "#8EA5C4", "accent_bar": "linear-gradient(90deg,#C41E1E 0%,#F5C200 45%,#C41E1E 100%)", "badge_bg": "#C41E1E", "badge_text": "#ffffff", "ink": "#16273f", "muted": "#5a6b85", "pale": "#EBF0F7", "pale2": "#fef6da", "accent": "#1C3256", "gold": "#a87f00", "line": "#9bb0cc", "card_bd": "#cdd9e8", "footer_emoji": "🤖"}};              // {banks:{passages,lang,math,words}, pace_map, pace_priority, theme}
+  var ELLIS_DATA = {"banks": {"lang": [{"id": "l01", "bad": "\"yesterday me and bumblebee finded the energon cube in the old building\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Yesterday me and Bumblebee found the energon cube in the old building."], ["B", "Yesterday Bumblebee and I found the energon cube in the old building."], ["C", "Yesterday Bumblebee and me finded the Energon cube in the old building."], ["D", "Yesterday I and Bumblebee found the energon cube in the old building."]], "answer": "B", "errors": "capital letter · subject pronoun (I not me) · irregular past tense (found)"}, {"id": "l02", "bad": "\"optimus prime dont want nobody to get hurt during the mission\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Optimus Prime doesn't want nobody to get hurt during the mission."], ["B", "Optimus Prime don't want anyone to get hurt during the mission."], ["C", "Optimus Prime doesn't want anyone to get hurt during the mission."], ["D", "optimus prime doesn't want anyone to get hurt during the mission."]], "answer": "C", "errors": "capital letter · subject-verb agreement (doesn't) · double negative (nobody→anyone)"}, {"id": "l03", "bad": "\"the three autobots — jazz bumblebee and ironhide — runned to the warehouse\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "The three Autobots — Jazz, Bumblebee, and Ironhide — ran to the warehouse."], ["B", "The three autobots — Jazz, Bumblebee, and Ironhide — ran to the warehouse."], ["C", "The three Autobots — Jazz Bumblebee and Ironhide — ran to the warehouse."], ["D", "The three Autobots — Jazz, Bumblebee, and Ironhide — runned to the warehouse."]], "answer": "A", "errors": "capital (Autobots) · commas in series · irregular past tense (ran)"}, {"id": "l04", "bad": "\"bumblebee said im going to protect you no matter what\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Bumblebee said, \"I'm going to protect you no matter what.\""], ["B", "bumblebee said \"Im going to protect you no matter what.\""], ["C", "Bumblebee said \"Im going to protect you, no matter what\""], ["D", "Bumblebee said, I'm going to protect you no matter what."]], "answer": "A", "errors": "capital letter · comma before quoted speech · quotation marks · apostrophe in I'm"}, {"id": "l05", "bad": "\"she holded the energon crystal careful so it wouldnt break\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "She held the energon crystal careful so it wouldn't break."], ["B", "She held the energon crystal carefully so it wouldn't break."], ["C", "She holded the energon crystal carefully so it wouldn't break."], ["D", "She held the energon crystal carefully so it would'nt break."]], "answer": "B", "errors": "irregular past tense (held) · adverb form (carefully) · apostrophe in wouldn't"}, {"id": "l06", "bad": "\"the decepticons flyed over the mountains and landed near the river\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "The Decepticons flyed over the mountains and landed near the river."], ["B", "The decepticons flew over the mountains and landed near the river."], ["C", "The Decepticons flew over the mountains and landed near the river."], ["D", "The Decepticons flew over the Mountains and landed near the river."]], "answer": "C", "errors": "capital (Decepticons) · irregular past tense (flew) · no capital for common noun (mountains)"}, {"id": "l07", "bad": "\"me and my sister seen optimus prime at the movie theater last saturday\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Me and my sister saw Optimus Prime at the movie theater last Saturday."], ["B", "My sister and me seen Optimus Prime at the movie theater last Saturday."], ["C", "My sister and I saw Optimus Prime at the movie theater last Saturday."], ["D", "My sister and I seen Optimus Prime at the movie theater last Saturday."]], "answer": "C", "errors": "subject pronoun (My sister and I) · irregular past tense (saw) · capital (Optimus Prime, Saturday)"}, {"id": "l08", "bad": "\"ratchet the medic fixed ironhides arm quick after the battle\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Ratchet the medic, fixed Ironhide's arm quickly after the battle."], ["B", "Ratchet, the medic, fixed Ironhide's arm quickly after the battle."], ["C", "Ratchet, the medic, fixed Ironhides arm quickly after the battle."], ["D", "Ratchet, the medic, fixed Ironhide's arm quick after the battle."]], "answer": "B", "errors": "commas around appositive · possessive apostrophe (Ironhide's) · adverb form (quickly)"}, {"id": "l09", "bad": "\"its important to keep your promises because trust is hard to rebuilded\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "It's important to keep your promises because trust is hard to rebuild."], ["B", "Its important to keep your promises because trust is hard to rebuild."], ["C", "It's important to keep your promises, because trust is hard to rebuilded."], ["D", "It's important to keep your promises because trust is hard to rebuilded."]], "answer": "A", "errors": "apostrophe in it's · no comma before because (essential clause) · verb form (rebuild, not rebuilded)"}, {"id": "l10", "bad": "\"when the alarm went off everyone runned to they positions in the base\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "When the alarm went off, everyone ran to their positions in the base."], ["B", "When the alarm went off everyone ran to their positions in the base."], ["C", "When the alarm went off, everyone ran to they positions in the base."], ["D", "When the alarm went off, everyone runned to their positions in the base."]], "answer": "A", "errors": "comma after intro clause · irregular past tense (ran) · pronoun (their not they)"}, {"id": "l11", "bad": "\"both of the boys wanted to watch the transformers movie but there parents said no\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "Both of the boys wanted to watch the Transformers movie, but their parents said no."], ["B", "Both of the boys wanted to watch the Transformers movie but there parents said no."], ["C", "Both of the boys wanted to watch the transformers movie, but their parents said no."], ["D", "Both of the boys wanted to watch the Transformers Movie, but their parents said no."]], "answer": "A", "errors": "capital (Transformers) · comma before coordinating conjunction · there/their"}, {"id": "l12", "bad": "\"the fastest autobot on cybertron is bumblebee he can outrun any decepticon\"", "q_text": "Which version fixes ALL the errors?", "choices": [["A", "The fastest Autobot on Cybertron is Bumblebee. He can outrun any Decepticon."], ["B", "The fastest Autobot on Cybertron is Bumblebee, he can outrun any Decepticon."], ["C", "The fastest autobot on Cybertron is Bumblebee. He can outrun any Decepticon."], ["D", "The fastest Autobot on cybertron is Bumblebee. He can outrun any Decepticon."]], "answer": "A", "errors": "capitals (Autobot, Cybertron, Decepticon) · run-on sentence → period between clauses"}], "math": [{"id": "m01", "q": "Bumblebee collected energon cubes for 6 days. He collected 7 cubes each day. How many cubes did he collect in all?", "choices": [["A", "36"], ["B", "40"], ["C", "42"], ["D", "48"]], "answer": "C", "skill": "Multiplication facts", "work": "6 × 7 = ?"}, {"id": "m02", "q": "The Autobots had 48 energon cubes. They split them equally among 6 teams. How many cubes did each team get?", "choices": [["A", "6"], ["B", "7"], ["C", "8"], ["D", "9"]], "answer": "C", "skill": "Division facts / equal groups", "work": "48 ÷ 6 = ?"}, {"id": "m03", "q": "Optimus Prime drove 127 miles on Monday and 94 miles on Tuesday. How many miles did he drive in all?", "choices": [["A", "211"], ["B", "221"], ["C", "223"], ["D", "231"]], "answer": "B", "skill": "3-digit addition with regrouping", "work": "127 + 94 = ?"}, {"id": "m04", "q": "There were 215 Autobots. After the battle, 78 needed repairs. How many Autobots did NOT need repairs?", "choices": [["A", "127"], ["B", "137"], ["C", "143"], ["D", "147"]], "answer": "B", "skill": "3-digit subtraction with regrouping", "work": "215 − 78 = ?"}, {"id": "m05", "q": "Bumblebee's tank holds 24 gallons of fuel. He used ¾ of the tank on one mission. How many gallons did he use?", "choices": [["A", "6"], ["B", "12"], ["C", "18"], ["D", "21"]], "answer": "C", "skill": "Fraction of a whole number", "work": "¾ × 24 = ?"}, {"id": "m06", "q": "Ironhide is 32 feet tall. Jazz is 25 feet tall. How much taller is Ironhide than Jazz?", "choices": [["A", "5 ft"], ["B", "6 ft"], ["C", "7 ft"], ["D", "8 ft"]], "answer": "C", "skill": "Subtraction / comparison", "work": "32 − 25 = ?"}, {"id": "m07", "q": "Each Autobot needs 9 energon cubes per day. There are 8 Autobots at the base. How many cubes are needed per day in all?", "choices": [["A", "63"], ["B", "72"], ["C", "81"], ["D", "56"]], "answer": "B", "skill": "Multiplication facts", "work": "9 × 8 = ?"}, {"id": "m08", "q": "Ratchet has 5 repair kits. Each kit has 12 tools. How many tools does he have in all?", "choices": [["A", "55"], ["B", "60"], ["C", "65"], ["D", "70"]], "answer": "B", "skill": "Multiplication facts / arrays", "work": "5 × 12 = ?"}, {"id": "m09", "q": "The energon pipeline is 3 km long. The Autobots have repaired ⅓ of it. How many km have they repaired?", "choices": [["A", "1 km"], ["B", "2 km"], ["C", "1.5 km"], ["D", "3 km"]], "answer": "A", "skill": "Unit fraction of a whole number", "work": "⅓ × 3 = ?"}, {"id": "m10", "q": "Wheeljack made 4 batches of energon crystals. Each batch had 15 crystals. He gave away 18 crystals. How many does he have left?", "choices": [["A", "32"], ["B", "38"], ["C", "42"], ["D", "47"]], "answer": "C", "skill": "Multi-step: multiplication then subtraction", "work": "(4 × 15) − 18 = ?"}, {"id": "m11", "q": "A box holds 9 energon cubes. Bumblebee needs 63 cubes. How many full boxes does he need?", "choices": [["A", "5"], ["B", "6"], ["C", "7"], ["D", "8"]], "answer": "C", "skill": "Division / real-world division", "work": "63 ÷ 9 = ?"}, {"id": "m12", "q": "The Autobot base is a rectangle 40 feet long and 25 feet wide. What is the perimeter?", "choices": [["A", "65 ft"], ["B", "100 ft"], ["C", "120 ft"], ["D", "130 ft"]], "answer": "D", "skill": "Perimeter of a rectangle", "work": "2 × (40 + 25) = ?"}, {"id": "m13", "q": "Jazz traveled 56 miles in 7 equal trips. How far was each trip?", "choices": [["A", "6 mi"], ["B", "7 mi"], ["C", "8 mi"], ["D", "9 mi"]], "answer": "C", "skill": "Division: equal groups", "work": "56 ÷ 7 = ?"}, {"id": "m14", "q": "Optimus Prime has 3 trucks. Each truck can carry 250 pounds. How many pounds can all 3 trucks carry?", "choices": [["A", "600 lbs"], ["B", "700 lbs"], ["C", "750 lbs"], ["D", "800 lbs"]], "answer": "C", "skill": "Multiplication with multiples of 10/100", "work": "3 × 250 = ?"}, {"id": "m15", "q": "A missions log shows 145 missions in January and 128 in February. How many missions total?", "choices": [["A", "263"], ["B", "271"], ["C", "273"], ["D", "283"]], "answer": "C", "skill": "3-digit addition", "work": "145 + 128 = ?"}], "words": [{"id": "v01", "word": "TRANSFORM", "pos": "verb", "def": "To change completely from one form into another.", "ex": "Optimus Prime can <strong>transform</strong> from a robot into a truck in seconds.", "root": "Latin trans- (across) + formare (to shape)", "word_family": ["transformation", "transformed", "transformer", "transforming"]}, {"id": "v02", "word": "ENERGIZE", "pos": "verb", "def": "To give energy or power to something.", "ex": "The energon cube will <strong>energize</strong> all the Autobots for the mission.", "root": "Greek energeia (activity) — en- (in) + ergon (work)", "word_family": ["energy", "energized", "energetic", "energizing"]}, {"id": "v03", "word": "DETECT", "pos": "verb", "def": "To discover or notice something, especially something hard to find.", "ex": "Jazz used his sensors to <strong>detect</strong> the hidden Decepticon signal.", "root": "Latin detectus — de- (un-) + tegere (to cover) → to uncover", "word_family": ["detection", "detective", "detector", "detected", "undetected"]}, {"id": "v04", "word": "ASSEMBLE", "pos": "verb", "def": "To come together or bring things together in one place.", "ex": "Optimus Prime called the team to <strong>assemble</strong> at the base.", "root": "Old French assembler — ad- (to) + simul (together)", "word_family": ["assembly", "assembled", "assembling", "reassemble", "assemblage"]}, {"id": "v05", "word": "DECODE", "pos": "verb", "def": "To figure out the meaning of a secret or hidden message.", "ex": "Perceptor worked hard to <strong>decode</strong> the Decepticon transmission.", "root": "de- (reverse) + code (system of signals)", "word_family": ["decoding", "decoder", "decoded", "encode", "code", "codebreaker"]}, {"id": "v06", "word": "TRANSMIT", "pos": "verb", "def": "To send a message or signal from one place to another.", "ex": "Bumblebee used his radio to <strong>transmit</strong> a warning to Optimus Prime.", "root": "Latin trans- (across) + mittere (to send)", "word_family": ["transmission", "transmitted", "transmitter", "transmitting", "submit", "omit"]}, {"id": "v07", "word": "DEFEND", "pos": "verb", "def": "To protect something or someone from danger.", "ex": "The Autobots gathered to <strong>defend</strong> the city from the Decepticons.", "root": "Latin defendere — de- (away) + fendere (to strike)", "word_family": ["defense", "defensive", "defender", "defended", "offend", "fend"]}, {"id": "v08", "word": "CONVERT", "pos": "verb", "def": "To change something from one form or use to another.", "ex": "Wheeljack figured out how to <strong>convert</strong> sunlight into energon.", "root": "Latin convertere — con- (together) + vertere (to turn)", "word_family": ["conversion", "converted", "converter", "convertible", "revert", "divert", "invert"]}, {"id": "v09", "word": "MONITOR", "pos": "verb / noun", "def": "To watch or check something carefully over time.", "ex": "Ratchet kept a close watch to <strong>monitor</strong> Ironhide's injury.", "root": "Latin monere (to warn, to advise)", "word_family": ["monitoring", "monitored", "monitor (screen)", "admonish", "premonition"]}, {"id": "v10", "word": "MISSION", "pos": "noun", "def": "An important task or job that someone is sent to do.", "ex": "Every Autobot trained hard to be ready for the next <strong>mission</strong>.", "root": "Latin missio — mittere (to send)", "word_family": ["missionary", "commission", "omission", "permission", "submission", "transmit"]}, {"id": "v11", "word": "STRATEGY", "pos": "noun", "def": "A careful plan for reaching a goal.", "ex": "Optimus Prime thought of a clever <strong>strategy</strong> to outsmart the enemy.", "root": "Greek strategos — stratos (army) + agein (to lead)", "word_family": ["strategic", "strategist", "strategize", "strategies", "tactics"]}, {"id": "v12", "word": "PRECISION", "pos": "noun", "def": "Doing something exactly right, with no mistakes.", "ex": "Ironhide's aim was known for its <strong>precision</strong> — he never missed.", "root": "Latin praecisus — prae- (before) + caedere (to cut) → cut short, exact", "word_family": ["precise", "precisely", "imprecise", "precision-made", "accuracy"]}]}, "pace_map": {"singapore_e": "Singapore Math 3B", "reflex": "Reflex Math", "ttrs_e": "TTRS", "lang_smarts": "Language Smarts", "nzk_e": "NZK", "hwt": "HWT", "daily_sci": "Daily Science", "daily_geo": "Daily Geography", "math_reason": "Math Reasoning", "eggspress_e": "Reading Eggspress", "rosetta": "Rosetta Stone"}, "pace_priority": ["singapore_e", "lang_smarts", "math_reason", "ttrs_e", "reflex", "daily_sci"], "theme": {"name": "Ellis", "grade": "4th Grade", "body_font": "'DM Sans',system-ui,sans-serif", "display_font": "'Orbitron',sans-serif", "header_bg": "#0A1628", "eyebrow": "#8EA5C4", "accent_bar": "linear-gradient(90deg,#C41E1E 0%,#F5C200 45%,#C41E1E 100%)", "badge_bg": "#C41E1E", "badge_text": "#ffffff", "ink": "#16273f", "muted": "#5a6b85", "pale": "#EBF0F7", "pale2": "#fef6da", "accent": "#1C3256", "gold": "#a87f00", "line": "#9bb0cc", "card_bd": "#cdd9e8", "footer_emoji": "🤖"}};              // {banks:{lang,math,words}, pace_map, pace_priority, theme} — EL_OLDPASS_OUT: the eight old reading passages are gone
   var EN_LIFE_SKILLS = {"ellis": ["Make my bed", "Make a simple snack/meal", "Tidy my room", "Fold & put away laundry", "Pack my backpack", "Write a thank-you note", "Wash the dishes", "Take out the trash", "Tie my shoes & a tie", "Basic first aid (a cut)"], "lincoln": ["Cook a simple meal (stovetop)", "Do a load of laundry start→finish", "Make a grocery list & budget", "Write a thank-you note / email", "Basic first aid + when to get help", "Use a knife & basic tools safely", "Manage my own time / planner", "Be home alone responsibly", "Make change & check a receipt", "Clean a whole room"]};      // {lincoln:[...], ellis:[...]} — shared by enrichment Money&Life
 
   var ELL_LOGO = "data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz4NCjwhLS0gR2VuZXJhdG9yOiBBZG9iZSBJbGx1c3RyYXRvciAyNi4wLjEsIFNWRyBFeHBvcnQgUGx1Zy1JbiAuIFNWRyBWZXJzaW9uOiA2LjAwIEJ1aWxkIDApICAtLT4NCjxzdmcgdmVyc2lvbj0iMS4xIiBpZD0iTGF5ZXJfMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayIgeD0iMHB4IiB5PSIwcHgiDQoJIHZpZXdCb3g9IjAgMCAyMjcyIDE4NzIiIHN0eWxlPSJlbmFibGUtYmFja2dyb3VuZDpuZXcgMCAwIDIyNzIgMTg3MjsiIHhtbDpzcGFjZT0icHJlc2VydmUiPg0KPHN0eWxlIHR5cGU9InRleHQvY3NzIj4NCgkuc3Qwe2ZpbGw6bm9uZTt9DQoJLnN0MXtmaWxsOiM0OTQ5NDk7fQ0KCS5zdDJ7ZmlsbDojOEU4RThFO30NCgkuc3Qze2ZpbGw6I0I2M0MzRDt9DQoJLnN0NHtmaWxsOiNGMTU5NjE7fQ0KCS5zdDV7ZmlsbDojOTQyRDJDO30NCgkuc3Q2e2ZpbGw6IzZCNkI2Qjt9DQoJLnN0N3tmaWxsOiNCMkIyQjI7fQ0KPC9zdHlsZT4NCjxnPg0KCTxnPg0KCQk8Zz4NCgkJCTxwYXRoIGNsYXNzPSJzdDAiIGQ9Ik0xMTg4LjEsNzcwLjZjNjkuOS00Ni43LDEzOS45LTkzLjQsMjA5LjgtMTQwYzEuMi0wLjgsMi40LTEuNyw0LjQtMy4yYy03Mi4yLDAtMTQ0LDAtMjE1LjksMHYxNDQuMQ0KCQkJCUMxMTg3LDc3MS4zLDExODcuNSw3NzEsMTE4OC4xLDc3MC42eiIvPg0KCQkJPHBhdGggY2xhc3M9InN0MCIgZD0iTTE0MjguNyw5OTguN2MtNS41LDMuNi04LjYsNy42LTkuNSwxNC4yYy0xLjUsMTAuOC0zLjksMjEuNS02LjEsMzNjMS42LTAuOSwyLjYtMS40LDMuNS0yDQoJCQkJYzk2LjEtNjQuNywxOTIuMi0xMjkuNSwyODguMi0xOTQuNGMxLjctMS4yLDMuMi0zLjUsMy44LTUuNmMyLjktMTAuNiw1LjQtMjEuMyw4LTMyYzAuNS0xLjgsMC44LTMuNywxLjUtNi41DQoJCQkJYy0yLjIsMS40LTMuNiwyLjMtNSwzLjJDMTYxOC4zLDg3MS45LDE1MjMuNiw5MzUuNCwxNDI4LjcsOTk4Ljd6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QwIiBkPSJNMTQ0OS4zLDg4My42Yy01LjgsMy45LTkuMiw4LTkuOSwxNS4yYy0wLjksMTAuMy0yLjksMjAuNi00LjUsMzEuNmMxLjYtMSwyLjctMS42LDMuNy0yLjINCgkJCQljOTYuNS02NS4zLDE5My4xLTEzMC42LDI4OS41LTE5NS45YzEuNi0xLjEsMy0zLjMsMy41LTUuM2MxLjYtNi4zLDIuOC0xMi43LDQtMTljMS4zLTYuNiwyLjYtMTMuMSw0LjEtMjAuNw0KCQkJCWMtMi4yLDEuNC0zLjUsMi4yLTQuOCwzLjFDMTYzOS45LDc1NC44LDE1NDQuNyw4MTkuMywxNDQ5LjMsODgzLjZ6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QxIiBkPSJNMTQ0OC40LDEyNTQuM2MtNDQuOS0yMy4xLTg5LjgtNDYuMy0xMzQuNi02OS40Yy0xLjEtMC42LTIuMi0wLjktMy43LTEuNWMwLjYsMTA5LjQsMS4xLDIxOC4zLDEuNywzMjcuMg0KCQkJCWMtNDEuOSwwLTgzLjYsMC0xMjUuMywwdjc4LjRjMzkuNiwwLDc5LjIsMCwxMTguOC0wLjFjMy45LDAsNS45LDEsNy40LDQuOGMxNS45LDM4LjksMzIsNzcuNyw0OCwxMTYuNQ0KCQkJCWM4LjYsMjAuNywxNy4xLDQxLjQsMjUuOSw2Mi42YzEtMC45LDEuNS0xLjQsMi0xLjhjMjAuMi0xOC45LDQwLjMtMzcuOSw2MC41LTU2LjhjMi4yLTIsMy00LDMtNi45Yy0wLjEtMTQ4LjgtMC4xLTI5Ny42LDAtNDQ2LjUNCgkJCQlDMTQ1Mi4yLDEyNTcuNiwxNDUxLjQsMTI1NS44LDE0NDguNCwxMjU0LjN6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QyIiBkPSJNMTA1Ny4xLDE1MTAuNWMwLjYtMTA5LjIsMS4xLTIxOC4xLDEuNy0zMjcuM2MtMS41LDAuNy0yLjMsMS0zLDEuNGMtNDUuNCwyMy40LTkwLjcsNDYuOS0xMzYuMiw3MC4yDQoJCQkJYy0yLjUsMS4zLTIuOSwyLjktMi45LDUuM2MwLDE1MC41LDAsMzAxLDAuMSw0NTEuNWMwLDEuOSwxLjEsNC40LDIuNiw1LjdjMTMuNCwxMi4xLDI3LDI0LDQwLjUsMzZjNy4zLDYuNCwxNC42LDEyLjksMjIuMSwxOS41DQoJCQkJYzAuOC0xLjgsMS41LTMuMSwyLTQuNWMyNC01OC4xLDQ4LjEtMTE2LjIsNzEuOS0xNzQuNGMxLjYtMy45LDMuNi01LjEsNy43LTUuMWM0MC45LDAuMSw4MS44LDAuMSwxMjIuNywwLjF2LTc4LjQNCgkJCQlDMTE0My4zLDE1MTAuNSwxMTAwLjIsMTUxMC41LDEwNTcuMSwxNTEwLjV6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QzIiBkPSJNNTM3LDY2My42YzE3LjUsODAuMiwzNSwxNjAuNCw1Mi41LDI0MC42YzIuNywxMi41LDUuNiwyNSw4LjIsMzcuNmMwLjYsMy4xLDIsNS4zLDQuNiw3LjENCgkJCQljMzcuNiwyNi45LDc1LjIsNTQsMTEyLjgsODFjMjguNiwyMC42LDU3LjMsNDEuMiw4Niw2MS43YzIuMywxLjYsNS4yLDIuOCw4LDMuM2M2OS41LDExLjMsMTM4LjksMjIuNSwyMDguNCwzMy42DQoJCQkJYzEwLjYsMS43LDIxLjIsMy40LDMxLjgsNS4xYzEuMiwwLjIsMi41LDAuMiw0LjEsMC4yYy0yLjQtMTQuOC00LjYtMjkuMy02LjktNDMuN2MtNy4yLTQ1LjQtMTQuNS05MC44LTIxLjctMTM2LjINCgkJCQljLTQuMy0yNy04LjYtNTQtMTIuOS04MS4xYy0wLjUtMi45LTEuOC00LjYtNC4zLTYuMmMtODQtNTUuNC0yNTEuOS0xNjYuMi0yNTEuOS0xNjYuMnMtNC4xLTMuMy00LjgtNi40DQoJCQkJYy04LjItNDEuMi0zMC01ODYuNS0zMC01ODYuNVM1MjMuNCw2MDEuMiw1MjcuNSw2MTkuOGMxMjIsODIuOSwzMTIuMiwyMTIuNSwzODguMywyNjMuOGM1LjgsMy45LDkuMiw4LDkuOSwxNS4yDQoJCQkJYzAuOSwxMC4zLDIuOSwyMC42LDQuNSwzMS42Yy0xLjYtMS0yLjctMS42LTMuNy0yLjJDODQ5LjgsODc2LjMsNjYwLjIsNzQ3LjIsNTM3LDY2My42eiBNNjQ3LjEsODA1LjNjMi4yLDEuNCwzLjYsMi4zLDUsMy4yDQoJCQkJYzk0LjgsNjMuNCwxODkuNSwxMjYuOSwyODQuNCwxOTAuMWM1LjUsMy42LDguNiw3LjYsOS41LDE0LjJjMS41LDEwLjgsMy45LDIxLjUsNi4xLDMzYy0xLjYtMC45LTIuNi0xLjQtMy41LTINCgkJCQlDODUyLjQsOTc5LDc1Ni4zLDkxNC4zLDY2MC4zLDg0OS40Yy0xLjctMS4yLTMuMi0zLjUtMy44LTUuNmMtMi45LTEwLjYtNS40LTIxLjMtOC0zMkM2NDguMSw4MTAsNjQ3LjcsODA4LjEsNjQ3LjEsODA1LjN6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3Q0IiBkPSJNNzIxLDEwNy40YzAsMC0xOTcuNSw0OTMuOS0xOTMuNSw1MTIuNGMxOC40LDEyLjUsMzguNCwyNi4xLDU5LjMsNDAuM2wxMzUuNy01MTUuNg0KCQkJCUM3MjEuNSwxMjEuMiw3MjEsMTA3LjQsNzIxLDEwNy40eiIvPg0KCQkJPHBhdGggY2xhc3M9InN0NSIgZD0iTTE2MDQsMTExOC45Yy0xLjQsMS0yLjQsMy40LTIuNCw1LjJjLTAuMiwxNy44LTAuMiwzNS42LDAsNTMuNGMwLjEsNC4yLTEuMSw2LjgtNC43LDkuMw0KCQkJCWMtMzAuOSwyMS44LTYxLjYsNDMuOS05Mi40LDY1LjhjLTIuMSwxLjUtMy4zLDIuOS0zLjMsNS44YzAuMiwxMzguOCwwLjMsMjc3LjYsMC40LDQxNi40YzAsMSwwLjIsMiwwLjQsMy41DQoJCQkJYzEuNS0xLjIsMi40LTIsMy40LTIuOGM2My4zLTU0LjUsMTI2LjYtMTA5LjEsMTg5LjgtMTYzLjdjMS42LTEuNCwyLjgtMy45LDMtNmMwLjktOC41LDEuNC0xNy4xLDIuMS0yNS43YzIuMS0yNyw0LjEtNTQsNi4yLTgxDQoJCQkJYzIuNC0zMS41LDQuOS02Myw3LjQtOTQuNWMyLjEtMjYuOSw0LjEtNTMuNyw2LjItODAuNmMyLjQtMzEuNCw0LjktNjIuNyw3LjMtOTQuMWMxLjktMjQsMy44LTQ4LjEsNS42LTcyLjENCgkJCQljMC44LTEwLjgsMS42LTIxLjYsMi41LTMzLjFjLTEuMiwwLjYtMS41LDAuOC0xLjksMS4xQzE2OTAuNCwxMDU2LjcsMTY0Ny4xLDEwODcuNywxNjA0LDExMTguOXoiLz4NCgkJCTxwYXRoIGNsYXNzPSJzdDMiIGQ9Ik04NjMuOSwxMjUyLjNjLTMxLjItMjIuMS02Mi4zLTQ0LjQtOTMuNC02Ni42Yy0yLjMtMS43LTMuMi0zLjQtMy4yLTYuM2MwLjEtMTguMSwwLTM2LjEsMC4xLTU0LjINCgkJCQljMC0zLjItMC44LTUuMy0zLjYtNy4zYy0yNi44LTE5LjEtNTMuNC0zOC4zLTgwLjEtNTcuNWMtMTYuNS0xMS44LTMzLTIzLjctNTAtMzUuOWMwLDEuNy0wLjEsMi43LDAsMy43DQoJCQkJYzEuNywyMi44LDMuNSw0NS42LDUuMiw2OC40YzIuMSwyNy4xLDQuMiw1NC4zLDYuMyw4MS40YzIuNCwzMC45LDQuOSw2MS45LDcuMyw5Mi44YzIuMSwyNy4zLDQuMiw1NC42LDYuMyw4MS45DQoJCQkJYzIuNCwzMS40LDQuOSw2Mi43LDcuMyw5NC4xYzEuNSwxOS41LDIuOSwzOS4xLDQuNyw1OC42YzAuMiwyLjIsMS40LDUsMy4xLDYuNGM2My4yLDUzLjcsMTI2LjYsMTA3LjMsMTkwLDE2MC45DQoJCQkJYzAuOSwwLjgsMS45LDEuNCwzLjYsMi42YzAtNC45LDAtOC45LDAtMTNjMC4xLTEzNC4zLDAuMi0yNjguNSwwLjQtNDAyLjhDODY3LjYsMTI1Ni4yLDg2Ni42LDEyNTQuMiw4NjMuOSwxMjUyLjN6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QyIiBkPSJNMTE4MC41LDk4MC41Yy0zNy40LTI2LjEtNzQuOC01Mi4xLTExMi4zLTc4LjFjLTEuMi0wLjgtMi40LTEuNi00LjItMi44YzAuMiwyLDAuMiwzLjMsMC40LDQuNQ0KCQkJCWMzLjgsMjUuMiw3LjcsNTAuNSwxMS41LDc1LjdjNi43LDQ0LjIsMTMuNCw4OC40LDE5LjksMTMyLjZjMS44LDEyLDQuNCwyNCw0LjQsMzZjMC40LDEwMy4xLDAuMiwyMDYuMiwwLjIsMzA5LjINCgkJCQljMCwxLjgsMCwzLjYsMCw1LjVjMjguNywwLDU3LjMsMCw4NS45LDBWOTgxLjVDMTE4NC40LDk4Mi40LDExODIuOCw5ODIuMSwxMTgwLjUsOTgwLjV6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QxIiBkPSJNMTI2OC4yLDE0NTcuMWMwLTEwMy4yLDAtMjA2LjQsMC0zMDkuNmMwLTIuMywwLTQuNSwwLjQtNi43YzQuMy0yOC43LDguNy01Ny41LDEzLTg2LjINCgkJCQljNi43LTQ0LjYsMTMuNC04OS4zLDIwLjItMTMzLjljMS02LjcsMS45LTEzLjQsMy0yMS4xYy0yLjIsMS40LTMuNSwyLjItNC43LDMuMWMtMzcuMywyNS45LTc0LjcsNTEuOC0xMTEuOSw3Ny45DQoJCQkJYy0wLjYsMC40LTEuMiwwLjgtMS44LDF2NDgxLjdjMjcuMiwwLDU0LjQsMCw4MS44LDBDMTI2OC4yLDE0NjEsMTI2OC4yLDE0NTksMTI2OC4yLDE0NTcuMXoiLz4NCgkJCTxwYXRoIGNsYXNzPSJzdDYiIGQ9Ik0xMDkyLjEsMTYzNS4yYy0zLjcsMC01LjMsMS4xLTYuNyw0LjZjLTE1LjQsMzkuMy0zMC45LDc4LjUtNDYuNCwxMTcuN2MtNS41LDEzLjktMTAuOSwyNy44LTE2LjYsNDIuMg0KCQkJCWM1NC44LDAsMTA5LjUsMCwxNjQuMSwwdi0xNjQuNEMxMTU1LDE2MzUuMywxMTIzLjUsMTYzNS4yLDEwOTIuMSwxNjM1LjJ6Ii8+DQoJCQk8cGF0aCBjbGFzcz0ic3QxIiBkPSJNMTM0Ni45LDE3OTkuNmMtMC42LTEuNi0xLTIuOS0xLjUtNC4yYy0yMC40LTUxLjgtNDAuOS0xMDMuNi02MS4zLTE1NS40Yy0xLjQtMy41LTIuOS00LjktNi45LTQuOA0KCQkJCWMtMzAuMiwwLjEtNjAuNSwwLjEtOTAuNywwLjF2MTY0LjRDMTIzOS45LDE3OTkuNiwxMjkzLjMsMTc5OS42LDEzNDYuOSwxNzk5LjZ6Ii8+DQoJCTwvZz4NCgkJPHBhdGggY2xhc3M9InN0NCIgZD0iTTYzMy42LDEwMjQuNmMwLDEuNy0wLjEsMi43LDAsMy43YzEuNywyMi44LDMuNSw0NS42LDUuMiw2OC40YzIuMSwyNy4xLDQuMiw1NC4zLDYuMyw4MS40DQoJCQljMi40LDMwLjksNC45LDYxLjksNy4zLDkyLjhjMi4xLDI3LjMsNC4yLDU0LjYsNi4zLDgxLjljMi40LDMxLjQsNC45LDYyLjcsNy4zLDk0LjFjMS41LDE5LjUsMi45LDM5LjEsNC43LDU4LjYNCgkJCWMwLjIsMi4yLDEuNCw1LDMuMSw2LjRjMTkuMywxNi40LDM4LjcsMzIuOCw1OC4xLDQ5LjNsLTM0LjgtNDkxYy00LjQtMy4yLTguOS02LjQtMTMuMy05LjYNCgkJCUM2NjcuMiwxMDQ4LjYsNjUwLjcsMTAzNi44LDYzMy42LDEwMjQuNnoiLz4NCgk8L2c+DQoJPHBhdGggY2xhc3M9InN0NSIgZD0iTTE0MzguNyw5MjguMmMtMSwwLjctMi4xLDEuMi0zLjcsMi4yYzEuNi0xMSwzLjYtMjEuMyw0LjUtMzEuNmMwLjYtNy4yLDQtMTEuMyw5LjktMTUuMg0KCQljNzYuMS01MS4zLDI2Ni4zLTE4MC44LDM4OC4zLTI2My44YzQuMS0xOC42LTE5My41LTUxMi40LTE5My41LTUxMi40cy0yMS44LDU0NS4zLTMwLDU4Ni41Yy0wLjYsMy4yLTQuOCw2LjQtNC44LDYuNA0KCQlzLTE2Ny45LDExMC45LTI1MS45LDE2Ni4yYy0yLjQsMS42LTMuOCwzLjMtNC4zLDYuMmMtNC4yLDI3LTguNiw1NC0xMi45LDgxLjFjLTcuMiw0NS40LTE0LjUsOTAuOC0yMS43LDEzNi4yDQoJCWMtMi4zLDE0LjQtNC42LDI4LjktNi45LDQzLjdjMS42LTAuMSwyLjksMCw0LjEtMC4yYzEwLjYtMS43LDIxLjItMy40LDMxLjgtNS4xYzY5LjUtMTEuMiwxMzktMjIuNCwyMDguNC0zMy42DQoJCWMyLjgtMC41LDUuNy0xLjYsOC0zLjNjMjguNy0yMC41LDU3LjMtNDEuMSw4Ni02MS43YzM3LjYtMjcsNzUuMi01NCwxMTIuOC04MWMyLjYtMS45LDMuOS00LDQuNi03LjFjMi42LTEyLjYsNS41LTI1LjEsOC4yLTM3LjYNCgkJYzE3LjUtODAuMiwzNS0xNjAuNCw1Mi41LTI0MC42QzE3MDUsNzQ3LjIsMTUxNS40LDg3Ni4zLDE0MzguNyw5MjguMnogTTE3MTYuNiw4MTEuOGMtMi42LDEwLjctNS4xLDIxLjQtOCwzMg0KCQljLTAuNiwyLjEtMiw0LjQtMy44LDUuNmMtOTYsNjQuOS0xOTIuMSwxMjkuNi0yODguMiwxOTQuNGMtMC45LDAuNi0xLjksMS4xLTMuNSwyYzIuMi0xMS40LDQuNi0yMi4xLDYuMS0zMw0KCQljMC45LTYuNiw0LTEwLjUsOS41LTE0LjJjOTQuOS02My4zLDE4OS42LTEyNi43LDI4NC40LTE5MC4xYzEuNC0wLjksMi44LTEuOCw1LTMuMkMxNzE3LjUsODA4LjEsMTcxNy4xLDgxMCwxNzE2LjYsODExLjh6Ii8+DQoJPHBhdGggY2xhc3M9InN0MiIgZD0iTTEwNDUuNywzNzYuMiIvPg0KCTxnPg0KCQk8cGF0aCBjbGFzcz0ic3Q1IiBkPSJNODk4LjEsNjExLjVsNDcuNy0xMDMuOGMtMzAuMyw3LjItNjAuNCwxNS4zLTg5LjYsMjYuNWMtMjQuNiw5LjUtNDguOSwxOS43LTczLjMsMjkuNg0KCQkJYy0xLjMsMC41LTIuNSwxLjYtMy40LDIuMmMwLjIsMS4zLDAuMywxLjgsMC40LDIuMmM3LjEsMzQuNCwxNC4xLDY4LjgsMjEuMywxMDMuMmMwLjQsMS45LDIuMSw0LDMuNyw1LjENCgkJCWM4NS40LDU2LjYsMTcwLjgsMTEzLjEsMjU2LjMsMTY5LjdMODk4LjEsNjExLjV6Ii8+DQoJCTxwYXRoIGNsYXNzPSJzdDMiIGQ9Ik0xMTg2LjUsNDgwYy0zMy4zLTAuMS02Ni42LDEuOC05OS45LDRjLTM1LjMsMi40LTcwLjEsNy43LTEwNC42LDE1LjNjLTAuNSwwLjEtMC45LDAuMi0xLjQsMC4zbC01MCwxMDguOQ0KCQkJbDE5NC41LDI4MGMxOC40LDEyLjIsMzYuOSwyNC40LDU1LjMsMzYuN2MyLjIsMS41LDMuOSwxLjksNiwxLjFWNzcxLjVjLTEuOSwwLjktMy41LDAuNi01LjctMC45Yy02OS45LTQ2LjctMTM5LjktOTMuNC0yMDkuOS0xNDANCgkJCWMtMS4yLTAuOC0yLjUtMS43LTQuNi0zLjJjNzMuNiwwLDE0Ni45LDAsMjIwLjIsMFY0ODB6Ii8+DQoJPC9nPg0KCTxnPg0KCQk8cGF0aCBjbGFzcz0ic3QzIiBkPSJNMTU4Nyw1NjQuMmMtMzYuMy0xNS41LTcyLjYtMzEuMS0xMTAuNi00Mi4yYy0xNS00LjQtMzAuMS04LjUtNDUuMy0xMi40bDQ2LjgsMTAxLjlsLTE1NywyMjYNCgkJCWM4MS01My42LDE2MS45LTEwNy4yLDI0Mi45LTE2MC45YzEuOS0xLjIsMy42LTMuNyw0LjEtNS44YzcuMi0zNC4xLDE0LjEtNjguMiwyMS4xLTEwMi4zQzE1ODkuNCw1NjYuMywxNTg5LjIsNTY1LjEsMTU4Nyw1NjQuMnoiDQoJCQkvPg0KCQk8cGF0aCBjbGFzcz0ic3Q1IiBkPSJNMTQ0NS4zLDYwOC42TDEzOTYsNTAxLjNjLTE4LTQtMzYuMS03LjUtNTQuNC0xMC40Yy00NS45LTcuNC05Mi4zLTkuNS0xMzguNy0xMC42Yy01LjUtMC4xLTExLTAuMi0xNi41LTAuMg0KCQkJdjE0Ny40YzcxLjksMCwxNDMuNywwLDIxNS45LDBjLTIsMS40LTMuMiwyLjMtNC40LDMuMmMtNzAsNDYuNy0xMzkuOSw5My4zLTIwOS44LDE0MGMtMC42LDAuNC0xLjEsMC43LTEuNywwLjl2MTU0LjgNCgkJCWMwLjUtMC4yLDEuMS0wLjUsMS43LTAuOWMyMi45LTE1LjIsNDUuOC0zMC4zLDY4LjctNDUuNUwxNDQ1LjMsNjA4LjZ6Ii8+DQoJPC9nPg0KCTxwb2x5Z29uIGNsYXNzPSJzdDMiIHBvaW50cz0iMTM5Mi42LDU1Ny43IDEyNjkuNSwyMzQuNCAxMTAzLjYsMjM0LjQgOTgwLjQsNTU3LjcgCSIvPg0KCTxwb2x5Z29uIGNsYXNzPSJzdDciIHBvaW50cz0iMTMyMy42LDU1OS41IDEyNDEuNywyODguNSAxMTMxLjQsMjg4LjUgMTA0OS41LDU1OS41IAkiLz4NCjwvZz4NCjwvc3ZnPg0K"; // base64 data-URI of Transformer/11.svg (Autobot header logo)
@@ -5788,25 +6283,15 @@ ${ellFooter("Howe Academy · Mission Briefing · Week " + weekNum)}
   }
   // ── ELLISBANKS_END
 
-  function ellDailyPage(dayName, dateStr, weekNum, dayTasks, passage, lang, mathQ, word, extraStrip, bank) {
+  function ellDailyPage(dayName, dateStr, weekNum, dayTasks, lang, mathQ, word, extraStrip, bank) {
     var dayCap = cap(dayName);
     var skillCheckHtml = ellSkillCheck(dayTasks);
     function choiceRows(choices) { return (choices || []).map(function (ch) { return '<div class="choice-row"><div class="choice-letter plain">' + ch[0] + '</div><span>' + ch[1] + '</span></div>\n'; }).join(""); }
-    var pChoices = choiceRows(passage.q1_choices), lChoices = choiceRows(lang.choices), mChoices = choiceRows(mathQ.choices);
+    var lChoices = choiceRows(lang.choices), mChoices = choiceRows(mathQ.choices);
     bank = bank || {};   // ELLISBANKS: a bank box replaces its built-in box; a missing bank leaves the built-in markup exactly as it was
-    var secRead = bank.cogat ? ellCogatBox(bank.cogat) : `    <div class="sec-label sec-red">🎯 Iowa Reading — Test Prep</div>
-    <div class="card card-read">
-      <div class="passage-block">
-        <div class="passage-title">${passage.title}</div>
-        ${passage.passage}
-      </div>
-      <div class="q-row">
-        <div class="q-tag">1</div>
-        <div class="q-text">${passage.q1_text}</div>
-      </div>
-      <div class="choices">${pChoices}</div>
-      <div class="skill-note">⚙️ Skill: ${passage.q1_skill}</div>
-    </div>`;
+    // EL_OLDPASS_OUT (her call 2026-11-24, "Delete them"): the eight old built-in reading passages are gone — this box is the
+    // CogAT bank's or nothing (the reading ladder's own "Read and answer" page is the reading now)
+    var secRead = bank.cogat ? ellCogatBox(bank.cogat) : "";
     var secLang = bank.conv ? ellConvBox(bank.conv) : `    <div class="sec-label sec-lang">✏️ Language — Fix It Up</div>
     <div class="card card-lang">
       <div style="font-size:10px;font-weight:700;color:#7a1a1a;margin-bottom:4px;">Fix the sentence. Circle errors, then rewrite correctly.</div>
@@ -6010,14 +6495,13 @@ ${ellFooter("Howe Academy · Creative Launch · Week " + weekNum, "Mission Compl
     var constraintHtml = "";
     if (weekNotes && weekNotes.length) constraintHtml = '<div class="constraint-banner"><strong>THIS WEEK:</strong>  ' + weekNotes.join("  ·  ") + '</div>';
     var dayCards = (dayAssignments || []).map(function (da) {
-      var passage = da.passage, lang = da.lang, mathQ = da.math_q, word = da.word, b = da.bank || {};
-      var q1l = passage.q1_ans || "?", q1t = ellGetAnsText(passage.q1_choices || [], q1l);
+      var lang = da.lang, mathQ = da.math_q, word = da.word, b = da.bank || {};
       var lal = lang.answer || "?", lat = ellGetAnsText(lang.choices || [], lal);
       var mal = mathQ.answer || "?", mat = ellGetAnsText(mathQ.choices || [], mal);
       var wordDef = word.def || "", wordShort = wordDef.slice(0, 55).replace(/\s+$/, "") + (wordDef.length > 55 ? "…" : "");
       // ELLISBANKS: a bank box's key row shows the answer letter, the answer and (for conventions / numbers) the rule
       var row1 = b.cogat ? '<div class="key-row"><div class="key-label">CogAT</div><div><span class="key-ans">(' + b.cogat.ans + ')</span><span class="key-sub"> ' + ellAnsText(b.cogat).slice(0, 40) + ' — ' + (ELL_CQ[b.cogat.type] || ELL_CQ.A).label + '</span></div></div>'
-        : '<div class="key-row"><div class="key-label">Iowa R</div><div><span class="key-ans">(' + q1l + ')</span><span class="key-sub"> ' + q1t.slice(0, 55) + ' — ' + (passage.q1_skill || "") + '</span></div></div>';
+        : '';   // EL_OLDPASS_OUT: no old passage → no reading key row (a CogAT day keeps its row)
       var row2 = b.conv ? '<div class="key-row"><div class="key-label">' + (b.conv.ctype === "CP" ? "Capitals" : (b.conv.ctype === "SP" ? "Spelling" : "Usage")) + '</div><div><span class="key-ans">(' + b.conv.ans + ')</span><span class="key-sub"> ' + ellAnsText(b.conv).slice(0, 40) + (b.conv.rule ? ' — ' + b.conv.rule.slice(0, 70) : '') + '</span></div></div>'
         : '<div class="key-row"><div class="key-label">Language</div><div><span class="key-ans">(' + lal + ')</span><span class="key-sub"> ' + lat.slice(0, 60) + '</span></div></div>';
       var row3 = b.quant ? '<div class="key-row"><div class="key-label">Number</div><div><span class="key-ans">(' + b.quant.ans + ') ' + ellAnsText(b.quant) + '</span><span class="key-sub">' + (b.quant.rule ? ' — ' + b.quant.rule.slice(0, 80) : '') + '</span></div></div>'
@@ -6048,7 +6532,7 @@ ${ellHeader("TEACHING COMPANION · PARENT REFERENCE", "ANSWER", "KEYS", "WEEK", 
 
     ${constraintHtml}
 
-    <div class="sec-label sec-red">📋 Daily Answer Keys — ${(dayAssignments || []).some(function (da) { return da.bank; }) ? "Word · CogAT · Conventions · Number Reasoning" : "Word · Iowa Reading · Language · Math"}</div>
+    <div class="sec-label sec-red">📋 Daily Answer Keys — ${(dayAssignments || []).some(function (da) { return da.bank; }) ? "Word · CogAT · Conventions · Number Reasoning" : "Word · Language · Math"}</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
       ${dayCards}
     </div>
@@ -6068,8 +6552,7 @@ ${ellFooter("Howe Academy · Parent Guide · Answer Keys · Week " + weekNum)}
 
   function ellParentPage2(weekNum, weekDates, dayAssignments) {
     var fullKeys = (dayAssignments || []).map(function (da) {
-      var passage = da.passage, lang = da.lang, mathQ = da.math_q, b = da.bank || {};
-      var q1Rows = ellChoiceRows(passage.q1_choices || [], passage.q1_ans || "");
+      var lang = da.lang, mathQ = da.math_q, b = da.bank || {};
       var laRows = ellChoiceRows(lang.choices || [], lang.answer || "");
       var maRows = ellChoiceRows(mathQ.choices || [], mathQ.answer || "");
       // ELLISBANKS: the full key for a bank box = the item as printed, the choices on one line with the answer marked, the rule underneath
@@ -6082,8 +6565,7 @@ ${ellFooter("Howe Academy · Parent Guide · Answer Keys · Week " + weekNum)}
       var k1 = b.cogat
         ? '<div style="font-size:7.5px;font-weight:700;color:var(--tf-dark);margin:2px 0 1px;">🧠 CogAT · ' + (ELL_CQ[b.cogat.type] || ELL_CQ.A).label + '</div>' +
           '<div style="font-size:7.5px;color:#444;margin-bottom:1px;">' + b.cogat.text + '</div>' + bankRows(b.cogat)
-        : '<div style="font-size:7.5px;font-weight:700;color:var(--tf-dark);margin:2px 0 1px;">📡 ' + ellStripTags(passage.title || "") + '</div>' +
-          '<div style="font-size:7.5px;color:#444;margin-bottom:1px;">' + (passage.q1_text || "") + '</div>' + q1Rows;
+        : '';   // EL_OLDPASS_OUT: no old passage → no passage key block
       var k2 = b.conv
         ? '<div style="font-size:7.5px;font-weight:700;color:#8b0000;margin:3px 0 1px;">' + (b.conv.ctype === "CP" ? "🔠 Capitals" : (b.conv.ctype === "SP" ? "✏️ Spelling" : "✏️ Usage")) + '</div>' +
           '<div style="font-size:7.5px;color:#444;margin-bottom:1px;">' + b.conv.text + '</div>' + bankRows(b.conv) +
@@ -6190,21 +6672,22 @@ ${ellFooter("Howe Academy · Parent Guide · Full Keys · Week " + weekNum)}
     var dayAssignments = [];
     var dgPlan = dgWeekPlan(ctx.dailyGrams, wn, orderedDays, datesMap), dgTitle = (ctx.dailyGrams && ctx.dailyGrams.title) || "Daily Grams";
     var bankPlans = ellBankPlans(ctx, wn, orderedDays);   // ELLISBANKS: Mom's banks for this week (each may be null / before its start)
+    var lr3 = lr3Week(ctx, orderedDays, { k: "tf", wn: wn, dates: datesMap, pad: function () { return enPageNotes(T); } });   // NBLADREAD3: this week's Read and answer pages, or null
     orderedDays.forEach(function (day, i) {
       var dateStr = datesMap[day] || "";
       var dayTasks = nbByTime(ellisTasks.filter(function (t) { return t.day === day; }));
-      var passage = ellPick(ELLIS_DATA.banks.passages, wn, i);
       var lang = ellPick(ELLIS_DATA.banks.lang, wn, i);
       var mathQ = ellPick(ELLIS_DATA.banks.math, wn, i);
       var word = ellPick(ELLIS_DATA.banks.words, wn, i);
       var bank = ellBankFor(bankPlans, i);
       if (bank && bank.word) word = ellBankWord(bank.word);
-      pages.push(nbTag(ctx, ellDailyPage(day, dateStr, wn, dayTasks, passage, lang, mathQ, word,
+      pages.push(nbTag(ctx, ellDailyPage(day, dateStr, wn, dayTasks, lang, mathQ, word,
         xpStrip(pagesForDay(ctx, "ellis", day), "#c41e1e", "#fdf2f2", "#0e2038"), bank), day, "Daily page"));
-      dayAssignments.push({ day: day, date: dateStr, day_tasks: dayTasks, passage: passage, lang: lang, math_q: mathQ, word: word, bank: bank });
+      dayAssignments.push({ day: day, date: dateStr, day_tasks: dayTasks, lang: lang, math_q: mathQ, word: word, bank: bank });
       var dgd = dgPlan && dgPlan.byDay[day];
       if (dgd) pages.push(nbTag(ctx, dgStudentPage("ellis", dgd, wn, dgTitle), day, dgTitle));   // the day's Daily Grams page rides right behind the daily page
       pages.push(i < orderedDays.length - 1 ? nbTag(ctx, ellBrainBreakPage(i + 1, wn), day, "Brain break") : nbTag(ctx, ellCreativePage(wn, weekDates), day, "Creative page"));
+      lr3Push(ctx, pages, lr3, day);   // NBLADREAD3: this day's Read and answer page(s), right behind the day's own pages
     });
 
     var cp1 = ellParentPage1(wn, weekDates, dayAssignments, ctx.weekNotes || []);
@@ -6217,6 +6700,7 @@ ${ellFooter("Howe Academy · Parent Guide · Full Keys · Week " + weekNum)}
     if (bankPlans.cogat && bankPlans.cogat.cursor) out.cogatBankCursor = bankPlans.cogat.cursor;
     if (bankPlans.conv && bankPlans.conv.cursor) out.convBankCursor = bankPlans.conv.cursor;
     if (bankPlans.quant && bankPlans.quant.cursor) out.quantBankCursor = bankPlans.quant.cursor;
+    if (lr3) lr3Finish(out, lr3, weekDates);   // NBLADREAD3: its CSS, the parent page with the answers, the place to save
     return out;
   }
 
@@ -6230,7 +6714,122 @@ ${ellFooter("Howe Academy · Parent Guide · Full Keys · Week " + weekNum)}
    *  path); in-app PDF upload (PDF.js) is a future add.
    * ========================================================================== */
 
-  var LUCY_CSS = "*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n  :root {\n    --lu-dark:   #2d1b69; --lu-mid:    #7c3aed; --lu-light:  #ddd6fe;\n    --lu-pale:   #f5f3ff; --lu-pink:   #be185d; --lu-plight: #fbcfe8;\n    --lu-ppale:  #fdf2f8; --lu-gold:   #d97706; --lu-gpale:  #fffbeb;\n    --ink:       #1c1c1e; --muted:     #6b7280; --border:    #d1d5db; --white:     #ffffff;\n    --bb-pink:   #f472b6; --bb-rose:   #fb7185; --bb-lilac:  #c084fc;\n    --bb-pale:   #fdf2f8; --bb-rpale:  #fff1f2; --bb-lpale:  #faf5ff; --bb-border: #f9a8d4;\n  }\n  /* PRINT-TUNED PALETTE \u2014 applies only when printing; screen stays vivid.\n     Clean the deep purple, strengthen pale lilac/pink tints, darken muted text. */\n  @media print {\n    :root {\n      --lu-dark:   #3b2880;\n      --lu-light:  #c4b8fa;\n      --lu-pale:   #ece7fb;\n      --lu-plight: #f6b3d6;\n      --lu-ppale:  #fbe7f1;\n      --lu-gpale:  #fdf3d3;\n      --muted:     #555c67;\n      --border:    #b9bec7;\n    }\n  }\n  body { font-family:'Nunito',sans-serif; background:#c4b5fd; padding:40px 20px; display:flex; flex-direction:column; align-items:center; gap:48px; }\n  .page-label { font-family:'Nunito',sans-serif; font-size:10px; letter-spacing:0.12em; font-weight:700; text-transform:uppercase; color:#666; margin-bottom:-40px; align-self:flex-start; margin-left:calc(50% - 4.25in); }\n  .page { width:8.5in; height:11in; background:var(--white); box-shadow:0 4px 40px rgba(0,0,0,0.18); border-radius:3px; display:flex; flex-direction:column; overflow:hidden; }\n  /* HEADER */\n  .header { background:var(--lu-dark); padding:12px 40px 10px; display:flex; justify-content:space-between; align-items:flex-end; flex-shrink:0; }\n  .header-eyebrow { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:var(--lu-light); margin-bottom:3px; opacity:0.9; }\n  .header-name    { font-family:'Fredoka One',cursive; font-size:24px; color:#fff; line-height:1; letter-spacing:0.01em; }\n  .header-sub     { font-family:'Nunito',sans-serif; font-size:10.5px; color:rgba(255,255,255,0.45); margin-top:3px; font-weight:600; }\n  .header-right   { text-align:right; }\n  .header-week    { font-family:'Fredoka One',cursive; font-size:16px; color:#f9a8d4; }\n  .header-date    { font-family:'Nunito',sans-serif; font-size:9px; font-weight:700; color:rgba(255,255,255,0.32); margin-top:3px; letter-spacing:0.04em; }\n  .unicorn-badge  { display:inline-flex; align-items:center; gap:4px; background:rgba(219,39,119,0.2); border:1px solid rgba(219,39,119,0.35); border-radius:20px; padding:2px 10px; font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.1em; color:#fbcfe8; text-transform:uppercase; margin-top:5px; }\n  /* ACCENT BAR */\n  .accent-bar { height:5px; flex-shrink:0; background:repeating-linear-gradient(90deg,#f9a8d4 0px,#f9a8d4 10px,#c4b5fd 10px,#c4b5fd 18px,#fbcfe8 18px,#fbcfe8 26px,#e9d5ff 26px,#e9d5ff 34px,#fda4af 34px,#fda4af 42px,#c4b5fd 42px,#c4b5fd 50px,#f9a8d4 50px); }\n  /* BODY */\n  .body { padding:6px 40px 5px; flex:1; display:flex; flex-direction:column; gap:4px; overflow:hidden; min-height:0; }\n  .slabel { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:var(--lu-pink); margin-bottom:4px; }\n  /* MOOD */\n  .mood-row    { display:flex; align-items:center; justify-content:space-between; background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:10px; padding:4px 16px; flex-shrink:0; }\n  .mood-label  { font-size:13px; font-weight:600; color:var(--lu-dark); }\n  .mood-faces  { display:flex; gap:22px; align-items:center; }\n  .mood-opt    { display:flex; flex-direction:column; align-items:center; gap:3px; }\n  .mood-circle { width:34px; height:34px; border-radius:50%; border:2px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:18px; background:white; }\n  .mood-circle.sm { width:28px; height:28px; font-size:15px; }\n  .mood-word   { font-size:8px; color:var(--muted); font-family:'Nunito',sans-serif; font-weight:700; }\n  /* LAYOUT */\n  .col2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-height:0; }\n  /* BEGINNING / CLOSING BOOKENDS */\n  .bookend { display:flex; align-items:center; gap:11px; border-radius:12px; padding:3px 14px; flex-shrink:0; border:2.5px solid var(--lu-mid); }\n  .bookend-start { background:var(--lu-gpale); border-color:var(--lu-gold); }\n  .bookend-close { background:var(--lu-ppale); border-color:var(--lu-pink); }\n  .bookend-icon { font-size:23px; line-height:1; flex-shrink:0; }\n  .bookend-title { font-family:'Fredoka One',cursive; font-size:18px; color:var(--lu-dark); line-height:1.05; }\n  .bookend-sub { font-size:10px; font-weight:700; color:var(--lu-mid); margin-top:1px; }\n  .bookend-badge { margin-left:auto; font-family:'Nunito',sans-serif; font-size:9px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:#fff; background:var(--lu-mid); padding:3px 11px; border-radius:20px; flex-shrink:0; }\n  .bookend-start .bookend-badge { background:var(--lu-gold); }\n  /* CARDS */\n  .card        { border-radius:10px; padding:7px 12px; }\n  .card-purple { background:var(--lu-pale);  border:1.5px solid var(--lu-light); }\n  .card-pink   { background:var(--lu-ppale); border:1.5px solid var(--lu-plight); }\n  .card-gold   { background:var(--lu-gpale); border:1.5px solid #e8d9a8; }\n  .card-plain  { background:#f9fafb;          border:1.5px solid var(--border); }\n  /* PILLS */\n  .pill        { display:inline-flex; align-items:center; gap:3px; font-size:10.5px; font-weight:600; padding:4px 10px; border-radius:20px; margin:2px 3px 2px 0; }\n  .pill-paper  { background:#dbeafe; color:#1d4ed8; }\n  .pill-screen { background:#ede9fe; color:#6d28d9; }\n  /* SKILL TABLE */\n  .skill-table { width:100%; border-collapse:collapse; }\n  .skill-table thead tr { background:var(--lu-dark); }\n  .skill-table thead th { padding:2px 7px; color:white; font-size:8.5px; font-weight:600; letter-spacing:0.04em; text-align:center; }\n  .skill-table thead th:first-child { text-align:left; border-radius:5px 0 0 0; }\n  .skill-table thead th:last-child  { border-radius:0 5px 0 0; }\n  .skill-table tbody tr { border-bottom:1px solid #f0f0f0; }\n  .skill-table tbody tr:nth-child(even) { background:var(--lu-pale); }\n  .skill-table tbody td { padding:1px 8px; font-size:10.5px; color:var(--ink); }\n  .skill-table tbody td:not(:first-child) { text-align:center; }\n  .bubble { display:inline-block; width:14px; height:14px; border-radius:50%; border:1.5px solid #c8c4f4; background:white; }\n  /* BLEND CARD */\n  .blend-card { background:var(--lu-gpale); border:1.5px solid #e8d9a8; border-radius:10px; padding:7px 12px; display:flex; flex-direction:column; gap:0; min-height:0; }\n  .blend-display { display:flex; align-items:center; gap:6px; margin:4px 0 6px; flex-wrap:wrap; }\n  .blend-part { font-family:'Fredoka One',cursive; font-size:28px; color:var(--lu-dark); background:var(--lu-light); padding:4px 12px; border-radius:8px; line-height:1; }\n  .blend-plus, .blend-arrow { font-size:22px; color:var(--lu-mid); font-weight:700; line-height:1; }\n  .blend-word { font-family:'Fredoka One',cursive; font-size:28px; color:var(--lu-pink); line-height:1; }\n  .blend-words-label { font-size:12px; font-weight:600; color:var(--ink); margin-bottom:6px; }\n  .blend-words { display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }\n  .bword { font-size:15px; font-weight:700; color:var(--lu-dark); background:white; border:1.5px solid var(--lu-light); border-radius:6px; padding:4px 11px; }\n  .blend-write-area { display:flex; flex-direction:column; gap:0; }\n  .blend-draw-box { flex:1; min-height:0; border:2px dashed #e8d9a8; border-radius:8px; background:#fffdf5; position:relative; margin-top:5px; }\n  .blend-draw-hint { position:absolute; bottom:6px; left:10px; font-size:10px; color:#e8d9a8; font-style:italic; }\n  .write-prompt { font-size:12px; font-weight:600; color:var(--ink); margin-bottom:5px; }\n  /* Handwriting Without Tears (No Tears font) \u2014 dotted trace of the focus word */\n  .nt-trace { font-family:'NoTears','Nunito',sans-serif; line-height:1.3; white-space:nowrap; overflow:hidden;\n               font-feature-settings:\"liga\" 1,\"dlig\" 1,\"calt\" 1; color:#9575cd; margin-bottom:2px; }\n  /* CALENDAR TIME (days / date / month / season / weather) */\n  .lu-cal { background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:11px;\n             padding:5px 14px; flex-shrink:0; display:flex; flex-direction:column; gap:5px; }\n  .lu-dow-strip { display:flex; gap:5px; }\n  .lu-dow-chip { flex:1; text-align:center; font-size:11px; font-weight:700; color:var(--lu-dark);\n                  background:white; border:1.5px solid var(--lu-light); border-radius:8px; padding:3px 0; }\n  .lu-dow-chip.wk { background:#fdf2f8; color:var(--lu-pink); border-color:var(--lu-plight); }\n  .lu-dow-chip.on { background:var(--lu-mid); color:#fff; border-color:var(--lu-mid); box-shadow:0 0 0 2px var(--lu-light); }\n  .lu-cal-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }\n  .lu-date { font-size:12px; font-weight:600; color:var(--ink); display:flex; align-items:center; gap:7px; flex:1; }\n  .lu-date b { color:var(--lu-mid); }\n  .lu-dateline { flex:1; border-bottom:2px solid #d1d5db; height:20px; min-width:110px; }\n  .lu-ms { font-size:12px; font-weight:700; color:var(--lu-dark); white-space:nowrap; display:flex; align-items:center; gap:5px; }\n  .lu-tile { display:inline-flex; flex-direction:column; align-items:center; width:24px; border:1.5px solid var(--lu-mid); border-radius:4px; overflow:hidden; background:#fff; line-height:1; }\n  .lu-tile-m { font-size:6px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:#fff; background:var(--lu-mid); width:100%; text-align:center; padding:1.5px 0; }\n  .lu-tile-d { font-size:11px; font-weight:800; color:var(--lu-dark); padding:1.5px 0 1px; }\n  .lm-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; flex:1; min-height:0; }\n  .lm-grid.with-rows { grid-template-columns:52px repeat(7,1fr); }\n  .lm-hd { text-align:center; font-family:'Fredoka One',cursive; font-size:13px; color:var(--lu-mid); background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:7px; padding:3px 0; }\n  .lm-hd.wk { color:var(--lu-pink); background:var(--lu-ppale); border-color:var(--lu-plight); }\n  .lm-rowlab { display:flex; align-items:center; justify-content:center; font-family:'Nunito',sans-serif; font-size:9px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; }\n  .lm-rowlab.now { color:#fff; background:var(--lu-mid); border-radius:7px; }\n  .lm-cell { display:flex; align-items:center; justify-content:center; font-family:'Fredoka One',cursive; font-size:20px; color:var(--ink); background:#fff; border:1.5px solid var(--border); border-radius:8px; min-height:0; }\n  .lm-cell.wk { background:#fdfbff; color:var(--muted); }\n  .lm-cell.blank { border-style:dashed; border-color:#ebe7f5; background:transparent; }\n  .lm-cell.thisweek { background:var(--lu-pale); border-color:var(--lu-mid); color:var(--lu-dark); box-shadow:inset 0 0 0 2px var(--lu-light); }\n  .lm-facts { display:flex; gap:8px; flex-shrink:0; }\n  .lm-fact { flex:1; background:var(--lu-gpale); border:1.5px solid #e8d9a8; border-radius:10px; padding:5px 10px; text-align:center; }\n  .lm-fact-n { font-family:'Fredoka One',cursive; font-size:24px; color:var(--lu-dark); line-height:1; }\n  .lm-fact-l { font-size:9px; font-weight:800; color:var(--lu-pink); text-transform:uppercase; letter-spacing:0.08em; margin-top:2px; }\n  .lm-q { display:flex; align-items:flex-end; gap:8px; font-size:12px; font-weight:600; color:var(--ink); padding:4px 0; border-bottom:1px solid #f0f0f0; }\n  .lm-q:last-child { border-bottom:none; }\n  .lm-q .blank { flex:0 0 90px; border-bottom:2px solid var(--lu-mid); height:20px; }\n  .lm-q .blank.sm { flex-basis:46px; }\n  .lu-dayline { display:flex; align-items:flex-end; gap:6px; font-size:10.5px; font-weight:700; color:var(--lu-dark); margin-top:2px; }\n  .lu-dayline .bl { display:inline-block; width:34px; border-bottom:2px solid var(--lu-mid); height:14px; }\n  .lu-wf { display:flex; gap:9px; flex-shrink:0; }\n  .lu-wf-g { flex:1; display:flex; align-items:center; gap:7px; background:var(--lu-gpale);\n              border:1.5px solid #e8d9a8; border-radius:10px; padding:4px 12px; }\n  .lu-wf-l { font-size:10.5px; font-weight:800; color:var(--lu-pink); white-space:nowrap; }\n  .lu-wx { font-size:18px; line-height:1; }\n  /* MONTHS OF THE YEAR page */\n  .mo-season { display:flex; align-items:stretch; gap:9px; border-radius:13px; padding:7px 11px; border:2px solid; flex:1; }\n  .mo-season-tag { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:78px; gap:2px; }\n  .mo-season-emoji { font-size:32px; line-height:1; }\n  .mo-season-name { font-family:'Fredoka One',cursive; font-size:14px; }\n  .mo-months { flex:1; display:flex; gap:8px; }\n  .mo-card { flex:1; background:white; border:2px solid; border-radius:11px; padding:7px 4px; text-align:center;\n              display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; position:relative; }\n  .mo-name { font-family:'Fredoka One',cursive; font-size:16px; line-height:1.05; color:var(--lu-dark); }\n  .mo-num { font-size:9px; font-weight:800; color:var(--muted); }\n  .mo-card.now { box-shadow:inset 0 0 0 3px var(--lu-gold); }\n  .mo-star { position:absolute; top:2px; right:5px; font-size:11px; }\n  /* ALL ABOUT ME (address / phone \u2014 safety info) */\n  .aam-card { background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:12px;\n               padding:8px 16px; display:flex; flex-direction:column; gap:4px; }\n  .aam-label { font-family:'Nunito',sans-serif; font-size:9px; font-weight:800; letter-spacing:0.12em;\n                text-transform:uppercase; color:var(--lu-pink); }\n  .aam-model { font-family:'Fredoka One',cursive; font-size:25px; color:var(--lu-dark); line-height:1.15; }\n  .aam-blank { border-bottom:2px dashed var(--lu-light); height:30px; }\n  .aam-practice-label { font-size:10px; font-weight:800; color:var(--lu-mid); margin-top:auto; }\n  .aam-safety { background:#fff1f2; border:1.5px solid #fecdd3; border-radius:10px; padding:8px 15px;\n                 font-size:11.5px; color:#9f1239; line-height:1.5; flex-shrink:0; }\n  .aam-safety b { color:#be123c; }\n  /* Handwriting Without Tears double-line writing guide + trace\u2192write practice */\n  .hwt-line { height:30px; position:relative; margin:24px 0 4px;\n               border-bottom:2.5px solid #8a83bd; background:rgba(124,58,237,0.05); }\n  .hwt-line::before { content:''; position:absolute; left:0; right:0; top:0; border-top:2px solid #b0aad8; }\n  .aam-practice { margin-top:5px; display:flex; flex-direction:column; gap:3px; }\n  .aam-trace-label, .aam-write-label { font-size:10px; font-weight:800; color:var(--lu-mid); }\n  .aam-write-label { margin-top:6px; }\n  .write-line    { border-bottom:2px solid #d1d5db; height:29px; margin-bottom:3px; }\n  .write-line:last-child { margin-bottom:0; }\n  .write-line-sm { border-bottom:1.5px solid #d1d5db; height:24px; margin-bottom:3px; }\n  .write-line-sm:last-child { margin-bottom:0; }\n  /* SUBTRACTION */\n  .sub-problems { display:flex; gap:24px; align-items:flex-start; justify-content:center; margin:2px 0 6px; }\n  .sub-problem  { display:flex; align-items:center; gap:7px; }\n  .sub-num  { font-family:'Fredoka One',cursive; font-size:30px; color:var(--ink); line-height:1; }\n  .sub-op   { font-size:25px; color:var(--lu-mid); font-weight:700; line-height:1; }\n  .sub-eq   { font-size:25px; color:var(--ink); font-weight:700; line-height:1; }\n  .sub-blank { border-bottom:3px solid var(--ink); min-width:44px; height:34px; display:inline-block; margin-bottom:-3px; }\n  /* NUMBER LINE */\n  .nl-label { font-size:9px; color:var(--muted); font-family:'Nunito',sans-serif; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:5px; }\n  .nl-track { display:flex; justify-content:space-between; align-items:flex-end; background:white; border:1.5px solid var(--lu-light); border-radius:8px; padding:4px 10px; }\n  .nl-num { display:flex; flex-direction:column; align-items:center; gap:3px; font-family:'Fredoka One',cursive; font-size:13px; color:var(--lu-dark); min-width:14px; text-align:center; }\n  .nl-tick { width:2px; height:8px; background:var(--lu-mid); border-radius:1px; }\n  .nl-tick.big { height:12px; background:var(--lu-dark); }\n  /* REFLECTION / GRATITUDE */\n  .reflection-prompt { font-size:13px; font-weight:600; color:var(--ink); margin-bottom:7px; line-height:1.4; }\n  .grat-item { display:flex; align-items:flex-end; gap:8px; margin-bottom:6px; }\n  .grat-item:last-child { margin-bottom:0; }\n  .grat-num  { font-family:'Fredoka One',cursive; font-size:18px; color:var(--lu-plight); line-height:1; padding-bottom:2px; min-width:16px; }\n  .grat-line { flex:1; border-bottom:2px solid #e5e7eb; height:26px; }\n  .divider { height:1px; background:#e5e7eb; flex-shrink:0; }\n  /* FOOTER */\n  .footer { background:var(--lu-dark); padding:5px 40px; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }\n  .footer-txt { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:700; color:rgba(255,255,255,0.35); letter-spacing:0.08em; text-transform:uppercase; }\n  /* LEFT COL */\n  .left-col { display:flex; flex-direction:column; gap:6px; min-height:0; height:100%; }\n  .left-col .card-plain { flex-shrink:0; }\n  .left-col .skill-wrap { flex:1; min-height:0; display:flex; flex-direction:column; }\n  /* WEEKLY PAGE EXTRAS */\n  .summary-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:6px; }\n  .stat-box { background:rgba(255,255,255,0.08); border-radius:7px; padding:6px 5px; text-align:center; }\n  .stat-num { font-family:'Fraunces',serif; font-size:20px; font-weight:700; color:var(--lu-light); line-height:1; }\n  .stat-lbl { font-size:7.5px; opacity:0.45; margin-top:3px; font-family:'Nunito',sans-serif; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; }\n  .s-pills  { display:flex; flex-wrap:wrap; gap:4px; }\n  .s-pill   { font-size:9.5px; font-weight:600; padding:2px 8px; border-radius:20px; }\n  .s-done   { background:rgba(221,214,254,0.2); color:var(--lu-light); }\n  .s-ahead  { background:rgba(217,119,6,0.2); color:#fde68a; }\n  .pace-card { background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:10px; padding:10px 14px; }\n  .pace-row  { display:flex; align-items:center; margin-bottom:6px; gap:8px; }\n  .pace-row:last-child { margin-bottom:0; }\n  .pace-subj { font-size:12px; font-weight:600; color:var(--ink); min-width:130px; }\n  .pace-bar-wrap { flex:1; height:7px; background:#e5e7eb; border-radius:4px; overflow:hidden; }\n  .pace-bar  { height:100%; border-radius:4px; background:var(--lu-mid); }\n  .pace-bar.ahead { background:var(--lu-gold); }\n  .pace-badge { font-family:'Nunito',sans-serif; font-size:8px; font-weight:800; padding:2px 8px; border-radius:20px; min-width:68px; text-align:center; }\n  .badge-on  { background:#dcfce7; color:#166534; }\n  .badge-ah  { background:#fef9c3; color:#854d0e; }\n  .sched-grid { display:grid; gap:10px; }\n  .sched-col  { border-radius:9px; overflow:hidden; border:1.5px solid var(--border); }\n  .sched-head { background:var(--lu-dark); color:white; padding:8px 12px; }\n  .sched-day-name { font-family:'Fraunces',serif; font-size:15px; font-weight:700; line-height:1; margin-bottom:3px; }\n  .sched-date-lbl { font-family:'Nunito',sans-serif; font-size:8px; font-weight:700; opacity:0.5; letter-spacing:0.02em; }\n  .sched-tasks { padding:8px 11px; background:white; }\n  .sched-row  { font-size:12px; color:var(--ink); padding:4px 0; border-bottom:1px solid #f0f0f0; line-height:1.3; }\n  .sched-row:last-child { border-bottom:none; }\n  .sched-screen { color:#6d28d9; }\n  /* END OF WEEK */\n  .draw-box { flex:1; min-height:180px; border:2px dashed var(--lu-light); border-radius:10px; background:#fafafa; position:relative; }\n  .draw-hint { position:absolute; bottom:8px; left:12px; font-size:12px; color:#ccc; font-style:italic; }\n  /* TEACHING COMPANION */\n  .companion-header { background:#1e1048; }\n  .teach-banner { background:var(--lu-gpale); border:1.5px solid #e8d9a8; border-radius:8px; padding:8px 14px; font-size:11px; color:#4a3800; line-height:1.6; }\n  .key-section { border:1.5px solid var(--border); border-radius:10px; overflow:hidden; }\n  .key-head    { background:var(--lu-dark); color:white; padding:6px 12px; font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; }\n  .key-body    { padding:8px 12px; }\n  .key-row     { display:flex; align-items:flex-start; gap:8px; padding:5px 0; border-bottom:1px solid #f0f0f0; font-size:11px; line-height:1.45; }\n  .key-row:last-child { border-bottom:none; }\n  .key-label   { font-family:'Nunito',sans-serif; font-size:7.5px; font-weight:800; color:var(--lu-pink); text-transform:uppercase; letter-spacing:0.08em; min-width:54px; flex-shrink:0; padding-top:2px; }\n  .key-ans     { font-weight:700; color:var(--lu-dark); }\n  .carry-box   { border:1.5px dashed var(--border); border-radius:8px; padding:9px 13px; }\n  .carry-title { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:var(--lu-pink); margin-bottom:6px; }\n  .parent-badge { display:inline-block; background:rgba(255,255,255,0.14); color:rgba(255,255,255,0.6); font-family:'Nunito',sans-serif; font-weight:700; font-size:7px; letter-spacing:0.15em; text-transform:uppercase; padding:2px 7px; border-radius:20px; margin-left:8px; vertical-align:middle; }\n  /* BRAIN BREAK */\n  .bb-stripe { height:5px; background:linear-gradient(90deg,#f472b6,#c084fc,#fb7185,#c084fc,#f472b6); flex-shrink:0; }\n  .bb-top { padding:9px 40px 7px; border-bottom:1.5px solid var(--bb-border); flex-shrink:0; display:flex; justify-content:space-between; align-items:center; background:var(--bb-pale); }\n  .bb-top-title { font-family:'Fredoka One',cursive; font-size:20px; color:#be185d; letter-spacing:0.01em; }\n  .bb-top-badge { font-family:'Nunito',sans-serif; font-size:9px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:#f9a8d4; }\n  .bb-body { padding:12px 40px 8px; flex:1; display:flex; flex-direction:column; gap:10px; overflow:hidden; min-height:0; }\n  .bb-label { font-family:'Fredoka One',cursive; font-size:13px; color:#be185d; margin-bottom:4px; letter-spacing:0.01em; }\n  .bb-draw { border:2.5px dashed #f9a8d4; border-radius:12px; background:#fff7fb; position:relative; }\n  .bb-draw-hint { position:absolute; bottom:8px; left:12px; font-family:'Nunito',sans-serif; font-size:11px; color:#fad1e8; font-style:italic; white-space:nowrap; }\n  .bb-footer { padding:5px 40px; border-top:1.5px solid var(--bb-border); flex-shrink:0; display:flex; justify-content:space-between; align-items:center; background:var(--bb-pale); }\n  .bb-footer-txt { font-family:'Nunito',sans-serif; font-size:8px; font-weight:600; color:#f9a8d4; letter-spacing:0.06em; text-transform:uppercase; }\n  .bb-card { background:white; border:2px solid var(--bb-border); border-radius:12px; padding:10px 14px; }\n  .bb-card-lilac { background:var(--bb-lpale); border:2px solid #e9d5ff; border-radius:12px; padding:10px 14px; }\n  .bb-card-rose  { background:var(--bb-rpale); border:2px solid #fecdd3; border-radius:12px; padding:10px 14px; }\n  .pattern-box { display:flex; align-items:center; gap:6px; margin-bottom:10px; }\n  .pattern-slot { width:42px; height:42px; border:2px dashed #f9a8d4; border-radius:8px; background:#fff7fb; display:flex; align-items:center; justify-content:center; flex-shrink:0; }\n  @media print {\n    @page { size: letter portrait; margin: 0; }\n    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; color-adjust:exact !important; }\n    body { background:white; padding:0; gap:0; }\n    .page { box-shadow:none; border-radius:0; break-after:page; page-break-after:always; overflow:hidden; }\n    .page:last-of-type { break-after:avoid; page-break-after:avoid; }\n    .page-label { display:none; }\n  }";
+  // LU_LOOKA_START — 🎨 looks for the 1st-grade notebook, stage A: colours (her words 2026-11-24: the older notebooks get
+  // looks in the plan's stages, the 1st-grade one first; stage A only — "the notebook's colours read from the look's palette;
+  // byte for byte the same for the look the kid has today; nothing prints differently until another look is picked").
+  // Plan: PLAN_notebook_looks_2026-11-23.md §6, §9–§12, §16 step 7.
+  //  • LU_PAL is every colour this notebook prints — screen and print tints, the "pages today" strip, the unit-page colours,
+  //    the inline styles — one named entry per job. Where a colour used to be typed, the page code holds a token
+  //    ({{lu:<name>}}); luPaint swaps every token for the look's colour as the last step of a build. Its own look = these
+  //    values exactly, so its pages are today's, byte for byte.
+  //  • A colour set re-hues three groups (main = the purples, accent = the pinks, warm = the golds): each colour turns with
+  //    its group's anchor (mid / pink / gold) to the set's anchor colour in OKLCH, keeps its chroma in proportion, and keeps
+  //    its exact relative luminance — so every text-on-card contrast, and every print tint's lightness on white, is
+  //    today's. "keep" is the same on every set.
+  //  • Colours only: the same pages, order, words, sizes and pictures (the 🦄 and the other pictures stay on every set).
+  //    The one word that follows the colour is the This Month page's "this week is the purple row" — it names the colour.
+  //  • Picking: notebookOptions offers LU_LOOKS on the look card → nbSetLook → notebookSettings/<kid>/notebookTheme →
+  //    ctx.notebookTheme. Keys are "col-…", apart from every Pre-K look key; nothing saved, "", or a key not in LU_LOOKS
+  //    = its own look. unitPageTheme paints the unit-page colours in the same look, so a page printed from Units matches.
+  var LU_PAL = {
+    main: {   // the purples — a colour set turns these to its main colour
+      dark: "#2d1b69", mid: "#7c3aed", light: "#ddd6fe", pale: "#f5f3ff", darkPrint: "#3b2880", lightPrint: "#c4b8fa",
+      palePrint: "#ece7fb", lilac: "#c4b5fd", lilacLine: "#e9d5ff", bbLilac: "#c084fc", bbLpale: "#faf5ff", bubble: "#c8c4f4",
+      trace: "#9575cd", wkCell: "#fdfbff", blankCell: "#ebe7f5", hwtBase: "#8a83bd", hwtTop: "#b0aad8", compHead: "#1e1048",
+      violet: "#9333ea", hwtBg: "rgba(124,58,237,0.05)", focusBg: "rgba(124,58,237,0.18)", focusLine: "rgba(124,58,237,0.3)",
+      doneBg: "rgba(221,214,254,0.2)"
+    },
+    accent: {   // the pinks and roses — turned to its accent colour
+      pink: "#be185d", pinkDeep: "#9d174d", plight: "#fbcfe8", ppale: "#fdf2f8", plightPrint: "#f6b3d6", ppalePrint: "#fbe7f1",
+      bbPink: "#f472b6", bbRose: "#fb7185", bbBorder: "#f9a8d4", bbRpale: "#fff1f2", roseLine: "#fecdd3", pinkWash: "#fff7fb",
+      pinkLine: "#fce7f3", rose300: "#fda4af", pinkHint: "#fad1e8", badgeBg: "rgba(219,39,119,0.2)",
+      badgeLine: "rgba(219,39,119,0.35)", focusPinkBg: "rgba(190,24,93,0.18)", focusPinkLine: "rgba(190,24,93,0.3)"
+    },
+    warm: {   // the golds — turned to its warm colour, or kept
+      gold: "#d97706", gpale: "#fffbeb", gpalePrint: "#fdf3d3", goldLine: "#e8d9a8", goldWash: "#fffdf5", goldInk: "#4a3800",
+      aheadInk: "#fde68a", aheadBg: "rgba(217,119,6,0.2)",
+      tagInk: "#92400e", tagBg: "#fef3c7", tagLine: "#fcd34d"
+    },
+    keep: {   // the same on every colour set: ink, greys, white, the four seasons, paper/screen tags, pace badges, the safety box
+      ink: "#1c1c1e", muted: "#6b7280", mutedPrint: "#555c67", border: "#d1d5db", borderPrint: "#b9bec7", white: "#ffffff",
+      fff: "#fff", whiteName: "white", transparent: "transparent", grey66: "#666", rule: "#f0f0f0", line: "#e5e7eb",
+      plainBg: "#f9fafb", drawBg: "#fafafa", hint: "#ccc", shadow: "rgba(0,0,0,0.18)", wh85: "rgba(255,255,255,0.85)",
+      wh60: "rgba(255,255,255,0.6)", wh45: "rgba(255,255,255,0.45)", wh35: "rgba(255,255,255,0.35)",
+      wh32: "rgba(255,255,255,0.32)", wh14: "rgba(255,255,255,0.14)", wh10: "rgba(255,255,255,0.1)",
+      wh08: "rgba(255,255,255,0.08)", paperBg: "#dbeafe", paperInk: "#1d4ed8", screenBg: "#ede9fe", screenInk: "#6d28d9",
+      onBg: "#dcfce7", onInk: "#166534", aheadBadgeBg: "#fef9c3", aheadBadgeInk: "#854d0e", safetyBg: "#fff1f2",
+      safetyLine: "#fecdd3", safetyInk: "#9f1239", safetyBold: "#be123c", winterBg: "#eff6ff", winterLine: "#bfdbfe",
+      winterInk: "#2563eb", springBg: "#f0fdf4", springLine: "#bbf7d0", springInk: "#16a34a", summerBg: "#fffbeb",
+      summerLine: "#fde68a", summerInk: "#d97706", fallBg: "#fff7ed", fallLine: "#fed7aa", fallInk: "#c2410c",
+      seasonLine: "#ddd", seasonInk: "#333",
+      boxLine: "#4b5563", pcLine: "#9ca3af"
+    },
+    word: { rowWord: "purple" }   // the This Month page names the colour of this week's row
+  };
+  // The colour sets (plan §12's shelf). An anchor is the colour the group's anchor turns into; no anchor = the group stays.
+  var LU_LOOKS = [
+    { key: "", label: "🦄 Unicorns" },   // its own look — today's notebook
+    { key: "col-plain", label: "📓 Plain colors", main: "#64748b", accent: "#0f766e", warm: "#a8a29e", rowWord: "gray" },
+    { key: "col-ocean", label: "🌊 Ocean colors", main: "#0369a1", accent: "#f06e57", rowWord: "blue" },
+    { key: "col-forest", label: "🌲 Forest colors", main: "#15803d", accent: "#f97316", rowWord: "green" },
+    { key: "col-horses", label: "🐴 Horse colors", main: "#92400e", accent: "#0284c7", rowWord: "brown" }
+  ];
+  var LU_ANCHOR = { main: "mid", accent: "pink", warm: "gold" };
+  function luLookKey(ctx) {
+    var k = String((ctx && (ctx.theme || ctx.notebookTheme)) || "").trim().toLowerCase();
+    return (k && LU_LOOKS.some(function (l) { return l.key === k; })) ? k : "";
+  }
+  function luRgbOf(v) {
+    var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(v);
+    if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]; return { r: parseInt(h.slice(0, 2), 16), g: parseInt(h.slice(2, 4), 16), b: parseInt(h.slice(4, 6), 16), a: null }; }
+    m = /^rgba?\((\d+),(\d+),(\d+)(?:,([\d.]+))?\)$/.exec(v);
+    return m ? { r: +m[1], g: +m[2], b: +m[3], a: m[4] == null ? null : m[4] } : null;
+  }
+  function luLin(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function luLum(c) { return 0.2126 * luLin(c.r) + 0.7152 * luLin(c.g) + 0.0722 * luLin(c.b); }   // WCAG relative luminance
+  function luLch(c) {   // sRGB → OKLCH (Ottosson's OKLab)
+    var r = luLin(c.r), g = luLin(c.g), b = luLin(c.b);
+    var l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    var A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return { L: 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, C: Math.sqrt(A * A + B * B), h: (Math.atan2(B, A) * 180 / Math.PI + 360) % 360 };
+  }
+  function luLinRgb(L, C, h) {   // OKLCH → linear sRGB, unclamped
+    var A = C * Math.cos(h * Math.PI / 180), B = C * Math.sin(h * Math.PI / 180);
+    var l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3), m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3), s = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
+  }
+  function luShift(v, from, to) {   // v re-hued from the group anchor's hue/chroma (from) to the set anchor's (to); same luminance
+    var c = luRgbOf(v), o = luLch(c), want = luLum(c), h = ((to.h + o.h - from.h) % 360 + 360) % 360, C0 = from.C ? o.C * to.C / from.C : 0, lo = 0, hi = 1;
+    var ok = function (x) { return x[0] >= -1e-7 && x[0] <= 1 + 1e-7 && x[1] >= -1e-7 && x[1] <= 1 + 1e-7 && x[2] >= -1e-7 && x[2] <= 1 + 1e-7; };
+    var at = function (L) {   // the colour at OKLab lightness L, its chroma cut back into the printable range if it must be
+      var cl = 0, ch = C0;
+      if (!ok(luLinRgb(L, ch, h))) { for (var j = 0; j < 24; j++) { var cm = (cl + ch) / 2; if (ok(luLinRgb(L, cm, h))) cl = cm; else ch = cm; } ch = cl; }
+      return luLinRgb(L, ch, h);
+    };
+    for (var i = 0; i < 32; i++) { var mid = (lo + hi) / 2, t = at(mid); if (0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2] < want) lo = mid; else hi = mid; }
+    var x = at((lo + hi) / 2).map(function (u) { u = Math.max(0, Math.min(1, u)); return Math.round(255 * (u <= 0.0031308 ? 12.92 * u : 1.055 * Math.pow(u, 1 / 2.4) - 0.055)); });
+    var hx = function (n) { return (n < 16 ? "0" : "") + n.toString(16); };
+    return c.a != null ? "rgba(" + x[0] + "," + x[1] + "," + x[2] + "," + c.a + ")" : "#" + hx(x[0]) + hx(x[1]) + hx(x[2]);
+  }
+  var _luPal = {};
+  // key → { <name>: colour, …, rowWord } — every token's value in that look (its own look = LU_PAL as typed).
+  function luLookPalette(key) {
+    key = luLookKey({ notebookTheme: key });
+    if (_luPal[key]) return _luPal[key];
+    var look = LU_LOOKS.filter(function (l) { return l.key === key; })[0], out = {};
+    ["main", "accent", "warm", "keep"].forEach(function (g) {
+      var to = look[g] && luLch(luRgbOf(look[g])), from = to && luLch(luRgbOf(LU_PAL[g][LU_ANCHOR[g]]));
+      Object.keys(LU_PAL[g]).forEach(function (n) { out[n] = to ? luShift(LU_PAL[g][n], from, to) : LU_PAL[g][n]; });
+    });
+    out.rowWord = look.rowWord || LU_PAL.word.rowWord;
+    return (_luPal[key] = out);
+  }
+  function luPaint(s, P) {
+    return typeof s === "string" ? s.replace(/\{\{lu:(\w+)\}\}/g, function (m, n) { return Object.prototype.hasOwnProperty.call(P, n) ? P[n] : m; }) : s;
+  }
+  function luPaintObj(o, P) { var r = {}; Object.keys(o || {}).forEach(function (k) { r[k] = luPaint(o[k], P); }); return r; }
+  // LU_LOOKA_END
+  var LUCY_CSS = "*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n  :root {\n    --lu-dark:   {{lu:dark}}; --lu-mid:    {{lu:mid}}; --lu-light:  {{lu:light}};\n    --lu-pale:   {{lu:pale}}; --lu-pink:   {{lu:pink}}; --lu-plight: {{lu:plight}};\n    --lu-ppale:  {{lu:ppale}}; --lu-gold:   {{lu:gold}}; --lu-gpale:  {{lu:gpale}};\n    --ink:       {{lu:ink}}; --muted:     {{lu:muted}}; --border:    {{lu:border}}; --white:     {{lu:white}};\n    --bb-pink:   {{lu:bbPink}}; --bb-rose:   {{lu:bbRose}}; --bb-lilac:  {{lu:bbLilac}};\n    --bb-pale:   {{lu:ppale}}; --bb-rpale:  {{lu:bbRpale}}; --bb-lpale:  {{lu:bbLpale}}; --bb-border: {{lu:bbBorder}};\n  }\n  /* PRINT-TUNED PALETTE \u2014 applies only when printing; screen stays vivid.\n     Clean the deep purple, strengthen pale lilac/pink tints, darken muted text. */\n  @media print {\n    :root {\n      --lu-dark:   {{lu:darkPrint}};\n      --lu-light:  {{lu:lightPrint}};\n      --lu-pale:   {{lu:palePrint}};\n      --lu-plight: {{lu:plightPrint}};\n      --lu-ppale:  {{lu:ppalePrint}};\n      --lu-gpale:  {{lu:gpalePrint}};\n      --muted:     {{lu:mutedPrint}};\n      --border:    {{lu:borderPrint}};\n    }\n  }\n  body { font-family:'Nunito',sans-serif; background:{{lu:lilac}}; padding:40px 20px; display:flex; flex-direction:column; align-items:center; gap:48px; }\n  .page-label { font-family:'Nunito',sans-serif; font-size:10px; letter-spacing:0.12em; font-weight:700; text-transform:uppercase; color:{{lu:grey66}}; margin-bottom:-40px; align-self:flex-start; margin-left:calc(50% - 4.25in); }\n  .page { width:8.5in; height:11in; background:var(--white); box-shadow:0 4px 40px {{lu:shadow}}; border-radius:3px; display:flex; flex-direction:column; overflow:hidden; }\n  /* HEADER */\n  .header { background:var(--lu-dark); padding:12px 40px 10px; display:flex; justify-content:space-between; align-items:flex-end; flex-shrink:0; }\n  .header-eyebrow { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.16em; text-transform:uppercase; color:var(--lu-light); margin-bottom:3px; opacity:0.9; }\n  .header-name    { font-family:'Fredoka One',cursive; font-size:24px; color:{{lu:fff}}; line-height:1; letter-spacing:0.01em; }\n  .header-sub     { font-family:'Nunito',sans-serif; font-size:10.5px; color:{{lu:wh45}}; margin-top:3px; font-weight:600; }\n  .header-right   { text-align:right; }\n  .header-week    { font-family:'Fredoka One',cursive; font-size:16px; color:{{lu:bbBorder}}; }\n  .header-date    { font-family:'Nunito',sans-serif; font-size:9px; font-weight:700; color:{{lu:wh32}}; margin-top:3px; letter-spacing:0.04em; }\n  .unicorn-badge  { display:inline-flex; align-items:center; gap:4px; background:{{lu:badgeBg}}; border:1px solid {{lu:badgeLine}}; border-radius:20px; padding:2px 10px; font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.1em; color:{{lu:plight}}; text-transform:uppercase; margin-top:5px; }\n  /* ACCENT BAR */\n  .accent-bar { height:5px; flex-shrink:0; background:repeating-linear-gradient(90deg,{{lu:bbBorder}} 0px,{{lu:bbBorder}} 10px,{{lu:lilac}} 10px,{{lu:lilac}} 18px,{{lu:plight}} 18px,{{lu:plight}} 26px,{{lu:lilacLine}} 26px,{{lu:lilacLine}} 34px,{{lu:rose300}} 34px,{{lu:rose300}} 42px,{{lu:lilac}} 42px,{{lu:lilac}} 50px,{{lu:bbBorder}} 50px); }\n  /* BODY */\n  .body { padding:6px 40px 5px; flex:1; display:flex; flex-direction:column; gap:4px; overflow:hidden; min-height:0; }\n  .slabel { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.14em; text-transform:uppercase; color:var(--lu-pink); margin-bottom:4px; }\n  /* MOOD */\n  .mood-row    { display:flex; align-items:center; justify-content:space-between; background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:10px; padding:4px 16px; flex-shrink:0; }\n  .mood-label  { font-size:13px; font-weight:600; color:var(--lu-dark); }\n  .mood-faces  { display:flex; gap:22px; align-items:center; }\n  .mood-opt    { display:flex; flex-direction:column; align-items:center; gap:3px; }\n  .mood-circle { width:34px; height:34px; border-radius:50%; border:2px solid var(--border); display:flex; align-items:center; justify-content:center; font-size:18px; background:{{lu:whiteName}}; }\n  .mood-circle.sm { width:28px; height:28px; font-size:15px; }\n  .mood-word   { font-size:8px; color:var(--muted); font-family:'Nunito',sans-serif; font-weight:700; }\n  /* LAYOUT */\n  .col2 { display:grid; grid-template-columns:1fr 1fr; gap:10px; min-height:0; }\n  /* BEGINNING / CLOSING BOOKENDS */\n  .bookend { display:flex; align-items:center; gap:11px; border-radius:12px; padding:3px 14px; flex-shrink:0; border:2.5px solid var(--lu-mid); }\n  .bookend-start { background:var(--lu-gpale); border-color:var(--lu-gold); }\n  .bookend-close { background:var(--lu-ppale); border-color:var(--lu-pink); }\n  .bookend-icon { font-size:23px; line-height:1; flex-shrink:0; }\n  .bookend-title { font-family:'Fredoka One',cursive; font-size:18px; color:var(--lu-dark); line-height:1.05; }\n  .bookend-sub { font-size:10px; font-weight:700; color:var(--lu-mid); margin-top:1px; }\n  .bookend-badge { margin-left:auto; font-family:'Nunito',sans-serif; font-size:9px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:{{lu:fff}}; background:var(--lu-mid); padding:3px 11px; border-radius:20px; flex-shrink:0; }\n  .bookend-start .bookend-badge { background:var(--lu-gold); }\n  /* CARDS */\n  .card        { border-radius:10px; padding:7px 12px; }\n  .card-purple { background:var(--lu-pale);  border:1.5px solid var(--lu-light); }\n  .card-pink   { background:var(--lu-ppale); border:1.5px solid var(--lu-plight); }\n  .card-gold   { background:var(--lu-gpale); border:1.5px solid {{lu:goldLine}}; }\n  .card-plain  { background:{{lu:plainBg}};          border:1.5px solid var(--border); }\n  /* PILLS */\n  .pill        { display:inline-flex; align-items:center; gap:3px; font-size:10.5px; font-weight:600; padding:4px 10px; border-radius:20px; margin:2px 3px 2px 0; }\n  .pill-paper  { background:{{lu:paperBg}}; color:{{lu:paperInk}}; }\n  .pill-screen { background:{{lu:screenBg}}; color:{{lu:screenInk}}; }\n  /* SKILL TABLE */\n  .skill-table { width:100%; border-collapse:collapse; }\n  .skill-table thead tr { background:var(--lu-dark); }\n  .skill-table thead th { padding:2px 7px; color:{{lu:whiteName}}; font-size:8.5px; font-weight:600; letter-spacing:0.04em; text-align:center; }\n  .skill-table thead th:first-child { text-align:left; border-radius:5px 0 0 0; }\n  .skill-table thead th:last-child  { border-radius:0 5px 0 0; }\n  .skill-table tbody tr { border-bottom:1px solid {{lu:rule}}; }\n  .skill-table tbody tr:nth-child(even) { background:var(--lu-pale); }\n  .skill-table tbody td { padding:1px 8px; font-size:10.5px; color:var(--ink); }\n  .skill-table tbody td:not(:first-child) { text-align:center; }\n  .bubble { display:inline-block; width:14px; height:14px; border-radius:50%; border:1.5px solid {{lu:bubble}}; background:{{lu:whiteName}}; }\n  /* BLEND CARD */\n  .blend-card { background:var(--lu-gpale); border:1.5px solid {{lu:goldLine}}; border-radius:10px; padding:7px 12px; display:flex; flex-direction:column; gap:0; min-height:0; }\n  .blend-display { display:flex; align-items:center; gap:6px; margin:4px 0 6px; flex-wrap:wrap; }\n  .blend-part { font-family:'Fredoka One',cursive; font-size:28px; color:var(--lu-dark); background:var(--lu-light); padding:4px 12px; border-radius:8px; line-height:1; }\n  .blend-plus, .blend-arrow { font-size:22px; color:var(--lu-mid); font-weight:700; line-height:1; }\n  .blend-word { font-family:'Fredoka One',cursive; font-size:28px; color:var(--lu-pink); line-height:1; }\n  .blend-words-label { font-size:12px; font-weight:600; color:var(--ink); margin-bottom:6px; }\n  .blend-words { display:flex; gap:6px; margin-bottom:6px; flex-wrap:wrap; }\n  .bword { font-size:15px; font-weight:700; color:var(--lu-dark); background:{{lu:whiteName}}; border:1.5px solid var(--lu-light); border-radius:6px; padding:4px 11px; }\n  .blend-write-area { display:flex; flex-direction:column; gap:0; }\n  .blend-draw-box { flex:1; min-height:0; border:2px dashed {{lu:goldLine}}; border-radius:8px; background:{{lu:goldWash}}; position:relative; margin-top:5px; }\n  .blend-draw-hint { position:absolute; bottom:6px; left:10px; font-size:10px; color:{{lu:goldLine}}; font-style:italic; }\n  .write-prompt { font-size:12px; font-weight:600; color:var(--ink); margin-bottom:5px; }\n  /* Handwriting Without Tears (No Tears font) \u2014 dotted trace of the focus word */\n  .nt-trace { font-family:'NoTears','Nunito',sans-serif; line-height:1.3; white-space:nowrap; overflow:hidden;\n               font-feature-settings:\"liga\" 1,\"dlig\" 1,\"calt\" 1; color:{{lu:trace}}; margin-bottom:2px; }\n  /* CALENDAR TIME (days / date / month / season / weather) */\n  .lu-cal { background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:11px;\n             padding:5px 14px; flex-shrink:0; display:flex; flex-direction:column; gap:5px; }\n  .lu-dow-strip { display:flex; gap:5px; }\n  .lu-dow-chip { flex:1; text-align:center; font-size:11px; font-weight:700; color:var(--lu-dark);\n                  background:{{lu:whiteName}}; border:1.5px solid var(--lu-light); border-radius:8px; padding:3px 0; }\n  .lu-dow-chip.wk { background:{{lu:ppale}}; color:var(--lu-pink); border-color:var(--lu-plight); }\n  .lu-dow-chip.on { background:var(--lu-mid); color:{{lu:fff}}; border-color:var(--lu-mid); box-shadow:0 0 0 2px var(--lu-light); }\n  .lu-cal-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }\n  .lu-date { font-size:12px; font-weight:600; color:var(--ink); display:flex; align-items:center; gap:7px; flex:1; }\n  .lu-date b { color:var(--lu-mid); }\n  .lu-dateline { flex:1; border-bottom:2px solid {{lu:border}}; height:20px; min-width:110px; }\n  .lu-ms { font-size:12px; font-weight:700; color:var(--lu-dark); white-space:nowrap; display:flex; align-items:center; gap:5px; }\n  .lu-tile { display:inline-flex; flex-direction:column; align-items:center; width:24px; border:1.5px solid var(--lu-mid); border-radius:4px; overflow:hidden; background:{{lu:fff}}; line-height:1; }\n  .lu-tile-m { font-size:6px; font-weight:800; letter-spacing:0.08em; text-transform:uppercase; color:{{lu:fff}}; background:var(--lu-mid); width:100%; text-align:center; padding:1.5px 0; }\n  .lu-tile-d { font-size:11px; font-weight:800; color:var(--lu-dark); padding:1.5px 0 1px; }\n  .lm-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; flex:1; min-height:0; }\n  .lm-grid.with-rows { grid-template-columns:52px repeat(7,1fr); }\n  .lm-hd { text-align:center; font-family:'Fredoka One',cursive; font-size:13px; color:var(--lu-mid); background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:7px; padding:3px 0; }\n  .lm-hd.wk { color:var(--lu-pink); background:var(--lu-ppale); border-color:var(--lu-plight); }\n  .lm-rowlab { display:flex; align-items:center; justify-content:center; font-family:'Nunito',sans-serif; font-size:9px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; }\n  .lm-rowlab.now { color:{{lu:fff}}; background:var(--lu-mid); border-radius:7px; }\n  .lm-cell { display:flex; align-items:center; justify-content:center; font-family:'Fredoka One',cursive; font-size:20px; color:var(--ink); background:{{lu:fff}}; border:1.5px solid var(--border); border-radius:8px; min-height:0; }\n  .lm-cell.wk { background:{{lu:wkCell}}; color:var(--muted); }\n  .lm-cell.blank { border-style:dashed; border-color:{{lu:blankCell}}; background:{{lu:transparent}}; }\n  .lm-cell.thisweek { background:var(--lu-pale); border-color:var(--lu-mid); color:var(--lu-dark); box-shadow:inset 0 0 0 2px var(--lu-light); }\n  .lm-facts { display:flex; gap:8px; flex-shrink:0; }\n  .lm-fact { flex:1; background:var(--lu-gpale); border:1.5px solid {{lu:goldLine}}; border-radius:10px; padding:5px 10px; text-align:center; }\n  .lm-fact-n { font-family:'Fredoka One',cursive; font-size:24px; color:var(--lu-dark); line-height:1; }\n  .lm-fact-l { font-size:9px; font-weight:800; color:var(--lu-pink); text-transform:uppercase; letter-spacing:0.08em; margin-top:2px; }\n  .lm-q { display:flex; align-items:flex-end; gap:8px; font-size:12px; font-weight:600; color:var(--ink); padding:4px 0; border-bottom:1px solid {{lu:rule}}; }\n  .lm-q:last-child { border-bottom:none; }\n  .lm-q .blank { flex:0 0 90px; border-bottom:2px solid var(--lu-mid); height:20px; }\n  .lm-q .blank.sm { flex-basis:46px; }\n  .lu-dayline { display:flex; align-items:flex-end; gap:6px; font-size:10.5px; font-weight:700; color:var(--lu-dark); margin-top:2px; }\n  .lu-dayline .bl { display:inline-block; width:34px; border-bottom:2px solid var(--lu-mid); height:14px; }\n  .lu-wf { display:flex; gap:9px; flex-shrink:0; }\n  .lu-wf-g { flex:1; display:flex; align-items:center; gap:7px; background:var(--lu-gpale);\n              border:1.5px solid {{lu:goldLine}}; border-radius:10px; padding:4px 12px; }\n  .lu-wf-l { font-size:10.5px; font-weight:800; color:var(--lu-pink); white-space:nowrap; }\n  .lu-wx { font-size:18px; line-height:1; }\n  /* MONTHS OF THE YEAR page */\n  .mo-season { display:flex; align-items:stretch; gap:9px; border-radius:13px; padding:7px 11px; border:2px solid; flex:1; }\n  .mo-season-tag { display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:78px; gap:2px; }\n  .mo-season-emoji { font-size:32px; line-height:1; }\n  .mo-season-name { font-family:'Fredoka One',cursive; font-size:14px; }\n  .mo-months { flex:1; display:flex; gap:8px; }\n  .mo-card { flex:1; background:{{lu:whiteName}}; border:2px solid; border-radius:11px; padding:7px 4px; text-align:center;\n              display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; position:relative; }\n  .mo-name { font-family:'Fredoka One',cursive; font-size:16px; line-height:1.05; color:var(--lu-dark); }\n  .mo-num { font-size:9px; font-weight:800; color:var(--muted); }\n  .mo-card.now { box-shadow:inset 0 0 0 3px var(--lu-gold); }\n  .mo-star { position:absolute; top:2px; right:5px; font-size:11px; }\n  /* ALL ABOUT ME (address / phone \u2014 safety info) */\n  .aam-card { background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:12px;\n               padding:8px 16px; display:flex; flex-direction:column; gap:4px; }\n  .aam-label { font-family:'Nunito',sans-serif; font-size:9px; font-weight:800; letter-spacing:0.12em;\n                text-transform:uppercase; color:var(--lu-pink); }\n  .aam-model { font-family:'Fredoka One',cursive; font-size:25px; color:var(--lu-dark); line-height:1.15; }\n  .aam-blank { border-bottom:2px dashed var(--lu-light); height:30px; }\n  .aam-practice-label { font-size:10px; font-weight:800; color:var(--lu-mid); margin-top:auto; }\n  .aam-safety { background:{{lu:safetyBg}}; border:1.5px solid {{lu:safetyLine}}; border-radius:10px; padding:8px 15px;\n                 font-size:11.5px; color:{{lu:safetyInk}}; line-height:1.5; flex-shrink:0; }\n  .aam-safety b { color:{{lu:safetyBold}}; }\n  /* Handwriting Without Tears double-line writing guide + trace\u2192write practice */\n  .hwt-line { height:30px; position:relative; margin:24px 0 4px;\n               border-bottom:2.5px solid {{lu:hwtBase}}; background:{{lu:hwtBg}}; }\n  .hwt-line::before { content:''; position:absolute; left:0; right:0; top:0; border-top:2px solid {{lu:hwtTop}}; }\n  .aam-practice { margin-top:5px; display:flex; flex-direction:column; gap:3px; }\n  .aam-trace-label, .aam-write-label { font-size:10px; font-weight:800; color:var(--lu-mid); }\n  .aam-write-label { margin-top:6px; }\n  .write-line    { border-bottom:2px solid {{lu:border}}; height:29px; margin-bottom:3px; }\n  .write-line:last-child { margin-bottom:0; }\n  .write-line-sm { border-bottom:1.5px solid {{lu:border}}; height:24px; margin-bottom:3px; }\n  .write-line-sm:last-child { margin-bottom:0; }\n  /* SUBTRACTION */\n  .sub-problems { display:flex; gap:24px; align-items:flex-start; justify-content:center; margin:2px 0 6px; }\n  .sub-problem  { display:flex; align-items:center; gap:7px; }\n  .sub-num  { font-family:'Fredoka One',cursive; font-size:30px; color:var(--ink); line-height:1; }\n  .sub-op   { font-size:25px; color:var(--lu-mid); font-weight:700; line-height:1; }\n  .sub-eq   { font-size:25px; color:var(--ink); font-weight:700; line-height:1; }\n  .sub-blank { border-bottom:3px solid var(--ink); min-width:44px; height:34px; display:inline-block; margin-bottom:-3px; }\n  /* NUMBER LINE */\n  .nl-label { font-size:9px; color:var(--muted); font-family:'Nunito',sans-serif; font-weight:700; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:5px; }\n  .nl-track { display:flex; justify-content:space-between; align-items:flex-end; background:{{lu:whiteName}}; border:1.5px solid var(--lu-light); border-radius:8px; padding:4px 10px; }\n  .nl-num { display:flex; flex-direction:column; align-items:center; gap:3px; font-family:'Fredoka One',cursive; font-size:13px; color:var(--lu-dark); min-width:14px; text-align:center; }\n  .nl-tick { width:2px; height:8px; background:var(--lu-mid); border-radius:1px; }\n  .nl-tick.big { height:12px; background:var(--lu-dark); }\n  /* REFLECTION / GRATITUDE */\n  .reflection-prompt { font-size:13px; font-weight:600; color:var(--ink); margin-bottom:7px; line-height:1.4; }\n  .grat-item { display:flex; align-items:flex-end; gap:8px; margin-bottom:6px; }\n  .grat-item:last-child { margin-bottom:0; }\n  .grat-num  { font-family:'Fredoka One',cursive; font-size:18px; color:var(--lu-plight); line-height:1; padding-bottom:2px; min-width:16px; }\n  .grat-line { flex:1; border-bottom:2px solid {{lu:line}}; height:26px; }\n  .divider { height:1px; background:{{lu:line}}; flex-shrink:0; }\n  /* FOOTER */\n  .footer { background:var(--lu-dark); padding:5px 40px; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; }\n  .footer-txt { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:700; color:{{lu:wh35}}; letter-spacing:0.08em; text-transform:uppercase; }\n  /* LEFT COL */\n  .left-col { display:flex; flex-direction:column; gap:6px; min-height:0; height:100%; }\n  .left-col .card-plain { flex-shrink:0; }\n  .left-col .skill-wrap { flex:1; min-height:0; display:flex; flex-direction:column; }\n  /* WEEKLY PAGE EXTRAS */\n  .summary-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; margin-bottom:6px; }\n  .stat-box { background:{{lu:wh08}}; border-radius:7px; padding:6px 5px; text-align:center; }\n  .stat-num { font-family:'Fraunces',serif; font-size:20px; font-weight:700; color:var(--lu-light); line-height:1; }\n  .stat-lbl { font-size:7.5px; opacity:0.45; margin-top:3px; font-family:'Nunito',sans-serif; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; }\n  .s-pills  { display:flex; flex-wrap:wrap; gap:4px; }\n  .s-pill   { font-size:9.5px; font-weight:600; padding:2px 8px; border-radius:20px; }\n  .s-done   { background:{{lu:doneBg}}; color:var(--lu-light); }\n  .s-ahead  { background:{{lu:aheadBg}}; color:{{lu:aheadInk}}; }\n  .pace-card { background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:10px; padding:10px 14px; }\n  .pace-row  { display:flex; align-items:center; margin-bottom:6px; gap:8px; }\n  .pace-row:last-child { margin-bottom:0; }\n  .pace-subj { font-size:12px; font-weight:600; color:var(--ink); min-width:130px; }\n  .pace-bar-wrap { flex:1; height:7px; background:{{lu:line}}; border-radius:4px; overflow:hidden; }\n  .pace-bar  { height:100%; border-radius:4px; background:var(--lu-mid); }\n  .pace-bar.ahead { background:var(--lu-gold); }\n  .pace-badge { font-family:'Nunito',sans-serif; font-size:8px; font-weight:800; padding:2px 8px; border-radius:20px; min-width:68px; text-align:center; }\n  .badge-on  { background:{{lu:onBg}}; color:{{lu:onInk}}; }\n  .badge-ah  { background:{{lu:aheadBadgeBg}}; color:{{lu:aheadBadgeInk}}; }\n  .sched-grid { display:grid; gap:10px; }\n  .sched-col  { border-radius:9px; overflow:hidden; border:1.5px solid var(--border); }\n  .sched-head { background:var(--lu-dark); color:{{lu:whiteName}}; padding:8px 12px; }\n  .sched-day-name { font-family:'Fraunces',serif; font-size:15px; font-weight:700; line-height:1; margin-bottom:3px; }\n  .sched-date-lbl { font-family:'Nunito',sans-serif; font-size:8px; font-weight:700; opacity:0.5; letter-spacing:0.02em; }\n  .sched-tasks { padding:8px 11px; background:{{lu:whiteName}}; }\n  .sched-row  { font-size:12px; color:var(--ink); padding:4px 0; border-bottom:1px solid {{lu:rule}}; line-height:1.3; }\n  .sched-row:last-child { border-bottom:none; }\n  .sched-screen { color:{{lu:screenInk}}; }\n  /* END OF WEEK */\n  .draw-box { flex:1; min-height:180px; border:2px dashed var(--lu-light); border-radius:10px; background:{{lu:drawBg}}; position:relative; }\n  .draw-hint { position:absolute; bottom:8px; left:12px; font-size:12px; color:{{lu:hint}}; font-style:italic; }\n  /* TEACHING COMPANION */\n  .companion-header { background:{{lu:compHead}}; }\n  .teach-banner { background:var(--lu-gpale); border:1.5px solid {{lu:goldLine}}; border-radius:8px; padding:8px 14px; font-size:11px; color:{{lu:goldInk}}; line-height:1.6; }\n  .key-section { border:1.5px solid var(--border); border-radius:10px; overflow:hidden; }\n  .key-head    { background:var(--lu-dark); color:{{lu:whiteName}}; padding:6px 12px; font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; }\n  .key-body    { padding:8px 12px; }\n  .key-row     { display:flex; align-items:flex-start; gap:8px; padding:5px 0; border-bottom:1px solid {{lu:rule}}; font-size:11px; line-height:1.45; }\n  .key-row:last-child { border-bottom:none; }\n  .key-label   { font-family:'Nunito',sans-serif; font-size:7.5px; font-weight:800; color:var(--lu-pink); text-transform:uppercase; letter-spacing:0.08em; min-width:54px; flex-shrink:0; padding-top:2px; }\n  .key-ans     { font-weight:700; color:var(--lu-dark); }\n  .carry-box   { border:1.5px dashed var(--border); border-radius:8px; padding:9px 13px; }\n  .carry-title { font-family:'Nunito',sans-serif; font-size:8.5px; font-weight:800; letter-spacing:0.12em; text-transform:uppercase; color:var(--lu-pink); margin-bottom:6px; }\n  .parent-badge { display:inline-block; background:{{lu:wh14}}; color:{{lu:wh60}}; font-family:'Nunito',sans-serif; font-weight:700; font-size:7px; letter-spacing:0.15em; text-transform:uppercase; padding:2px 7px; border-radius:20px; margin-left:8px; vertical-align:middle; }\n  /* BRAIN BREAK */\n  .bb-stripe { height:5px; background:linear-gradient(90deg,{{lu:bbPink}},{{lu:bbLilac}},{{lu:bbRose}},{{lu:bbLilac}},{{lu:bbPink}}); flex-shrink:0; }\n  .bb-top { padding:9px 40px 7px; border-bottom:1.5px solid var(--bb-border); flex-shrink:0; display:flex; justify-content:space-between; align-items:center; background:var(--bb-pale); }\n  .bb-top-title { font-family:'Fredoka One',cursive; font-size:20px; color:{{lu:pink}}; letter-spacing:0.01em; }\n  .bb-top-badge { font-family:'Nunito',sans-serif; font-size:9px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:{{lu:bbBorder}}; }\n  .bb-body { padding:12px 40px 8px; flex:1; display:flex; flex-direction:column; gap:10px; overflow:hidden; min-height:0; }\n  .bb-label { font-family:'Fredoka One',cursive; font-size:13px; color:{{lu:pink}}; margin-bottom:4px; letter-spacing:0.01em; }\n  .bb-draw { border:2.5px dashed {{lu:bbBorder}}; border-radius:12px; background:{{lu:pinkWash}}; position:relative; }\n  .bb-draw-hint { position:absolute; bottom:8px; left:12px; font-family:'Nunito',sans-serif; font-size:11px; color:{{lu:pinkHint}}; font-style:italic; white-space:nowrap; }\n  .bb-footer { padding:5px 40px; border-top:1.5px solid var(--bb-border); flex-shrink:0; display:flex; justify-content:space-between; align-items:center; background:var(--bb-pale); }\n  .bb-footer-txt { font-family:'Nunito',sans-serif; font-size:8px; font-weight:600; color:{{lu:bbBorder}}; letter-spacing:0.06em; text-transform:uppercase; }\n  .bb-card { background:{{lu:whiteName}}; border:2px solid var(--bb-border); border-radius:12px; padding:10px 14px; }\n  .bb-card-lilac { background:var(--bb-lpale); border:2px solid {{lu:lilacLine}}; border-radius:12px; padding:10px 14px; }\n  .bb-card-rose  { background:var(--bb-rpale); border:2px solid {{lu:roseLine}}; border-radius:12px; padding:10px 14px; }\n  .pattern-box { display:flex; align-items:center; gap:6px; margin-bottom:10px; }\n  .pattern-slot { width:42px; height:42px; border:2px dashed {{lu:bbBorder}}; border-radius:8px; background:{{lu:pinkWash}}; display:flex; align-items:center; justify-content:center; flex-shrink:0; }\n  @media print {\n    @page { size: letter portrait; margin: 0; }\n    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; color-adjust:exact !important; }\n    body { background:{{lu:whiteName}}; padding:0; gap:0; }\n    .page { box-shadow:none; border-radius:0; break-after:page; page-break-after:always; overflow:hidden; }\n    .page:last-of-type { break-after:avoid; page-break-after:avoid; }\n    .page-label { display:none; }\n  }";
   var LUCY_DATA = {"blends": [{"digraph": "sh", "part2": "ip", "word": "ship", "words": ["shop", "shell", "shed", "shine", "wish"]}, {"digraph": "ch", "part2": "op", "word": "chop", "words": ["chip", "chin", "chest", "much", "each"]}, {"digraph": "th", "part2": "is", "word": "this", "words": ["that", "them", "think", "with", "bath"]}, {"digraph": "wh", "part2": "en", "word": "when", "words": ["what", "where", "which", "whip", "while"]}, {"digraph": "sh", "part2": "ut", "word": "shut", "words": ["show", "sheep", "shelf", "shock", "fresh"]}], "subtraction": [[[5, 2], [7, 4], [9, 3]], [[8, 3], [6, 2], [10, 4]], [[9, 5], [7, 3], [10, 6]], [[8, 4], [9, 7], [10, 3]], [[7, 5], [8, 6], [10, 7]]], "focus": [{"emoji": "📚", "label": "Blending", "detail": "sh · ch · th · wh digraphs", "sub": "Fast Phonics Peak 9 → 10"}, {"emoji": "🔢", "label": "Subtraction", "detail": "Subtracting within 10", "sub": "Brand new — daily practice"}], "pace": [{"subject": "Reading Eggs", "pct": 85, "status": "ahead"}, {"subject": "Fast Phonics", "pct": 68, "status": "on"}, {"subject": "Night Zookeeper", "pct": 78, "status": "ahead"}, {"subject": "Mathseeds", "pct": 62, "status": "on"}], "category_labels": {"unicorn": ["🦄 Color Me!", "Use your favorite colors to make this unicorn magical! ✨"], "fairy": ["🧚 Color Me!", "Color this fairy with your most magical colors! ✨"], "mermaid": ["🧜 Color Me!", "Make this mermaid sparkle with beautiful colors! 🌊"]}, "category_order": ["unicorn", "fairy", "mermaid"], "day_badges": {"monday": "🌸 Fresh Start!", "tuesday": "🦄 You've Got This", "wednesday": "🌈 Halfway There!", "thursday": "✨ Almost Friday!", "friday": "🌟 Finish Strong!"}}; // {blends, subtraction, focus, pace, category_labels, category_order, day_badges}
 
   function luPillType(title) { title = String(title || ""); return (title.indexOf("📞") === 0 || title.indexOf("💻") === 0 || title.indexOf("📱") === 0) ? "pill-screen" : "pill-paper"; }
@@ -6263,10 +6862,10 @@ ${ellFooter("Howe Academy · Parent Guide · Full Keys · Week " + weekNum)}
     var g = function (k) { return ps[k] != null ? ps[k] : '-'; };
     var statHtml = '\n<div class="summary-stats">\n  <div class="stat-box"><div class="stat-num">' + g('days') + '</div><div class="stat-lbl">Days Done</div></div>\n  <div class="stat-box"><div class="stat-num">' + g('apps') + '</div><div class="stat-lbl">Apps Done</div></div>\n  <div class="stat-box"><div class="stat-num">' + g('completion') + '</div><div class="stat-lbl">Completion</div></div>\n  <div class="stat-box"><div class="stat-num">' + g('carried') + '</div><div class="stat-lbl">Carried Over</div></div>\n</div>';
     var pillsHtml = (ps.highlights || []).map(function (h) { return '<div class="s-pill s-done">✓ ' + h + '</div>'; }).join("") + (ps.ahead || []).map(function (a) { return '<div class="s-pill s-ahead">⭐ ' + a + ' — ahead of pace!</div>'; }).join("");
-    var colors = [["rgba(190,24,93,0.18)", "rgba(190,24,93,0.3)", "#fbcfe8"], ["rgba(124,58,237,0.18)", "rgba(124,58,237,0.3)", "var(--lu-light)"]];
+    var colors = [["{{lu:focusPinkBg}}", "{{lu:focusPinkLine}}", "{{lu:plight}}"], ["{{lu:focusBg}}", "{{lu:focusLine}}", "var(--lu-light)"]];
     var focusHtml = (focusAreas || []).slice(0, 2).map(function (fa, i) {
       var c = colors[i] || colors[0];
-      return '<div style="background:' + c[0] + ';border:1px solid ' + c[1] + ';border-radius:8px;padding:7px 10px;">\n  <div style="font-size:8px;color:' + c[2] + ';font-family:\'Nunito\',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:3px;">' + (fa.emoji || '') + ' ' + (fa.label || '') + '</div>\n  <div style="font-size:11.5px;color:rgba(255,255,255,0.85);line-height:1.5;">' + (fa.detail || '') + '<br><span style="color:rgba(255,255,255,0.45);font-size:9.5px;">' + (fa.sub || '') + '</span></div>\n</div>';
+      return '<div style="background:' + c[0] + ';border:1px solid ' + c[1] + ';border-radius:8px;padding:7px 10px;">\n  <div style="font-size:8px;color:' + c[2] + ';font-family:\'Nunito\',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:3px;">' + (fa.emoji || '') + ' ' + (fa.label || '') + '</div>\n  <div style="font-size:11.5px;color:{{lu:wh85}};line-height:1.5;">' + (fa.detail || '') + '<br><span style="color:{{lu:wh45}};font-size:9.5px;">' + (fa.sub || '') + '</span></div>\n</div>';
     }).join("");
     var schedHtml = (days || []).map(function (day) {
       var dayTasks = luTasksForDay(tasks, day), dateStr = dates[day] || "";
@@ -6288,13 +6887,13 @@ ${luStdHeader("Howe Academy · " + lvG("1st Grade") + " · Weekly Review", "Lucy
       <div class="slabel" style="margin-bottom:0;">Last week's stats — Week ${prevWeek}</div>
       <div class="slabel" style="margin-bottom:0;">This week we're working on</div>
     </div>
-    <div style="background:var(--lu-dark);border-radius:11px;padding:10px 16px;display:grid;grid-template-columns:1.2fr auto 0.8fr;gap:0;align-items:start;color:white;">
+    <div style="background:var(--lu-dark);border-radius:11px;padding:10px 16px;display:grid;grid-template-columns:1.2fr auto 0.8fr;gap:0;align-items:start;color:{{lu:whiteName}};">
       <div style="padding-right:16px;">
         <div style="font-family:'Fraunces',serif;font-size:11px;font-weight:700;opacity:0.85;margin-bottom:6px;">Week ${prevWeek}</div>
         ${statHtml}
         <div class="s-pills">${pillsHtml}</div>
       </div>
-      <div style="width:1px;background:rgba(255,255,255,0.1);align-self:stretch;margin:0 2px;"></div>
+      <div style="width:1px;background:{{lu:wh10}};align-self:stretch;margin:0 2px;"></div>
       <div style="padding-left:14px;display:flex;flex-direction:column;gap:6px;">${focusHtml}</div>
     </div>
   </div>
@@ -6342,7 +6941,7 @@ ${luFooter("Howe Academy · Lucy Howe · Weekly Review", "Week " + weekNum + " �
   function luPageDoll(imgUrl, label) {
     return '<div class="page-label">Paper doll — cut out (blank on the back)</div>\n' +
       '<div class="page" style="display:flex;flex-direction:column;background:var(--white);padding:0.3in;">' +
-        '<div style="flex-shrink:0;text-align:center;font-family:Fredoka One,cursive;color:#f9a8d4;font-size:13px;letter-spacing:0.04em;margin-bottom:6px;">✂️ ' + label + '</div>' +
+        '<div style="flex-shrink:0;text-align:center;font-family:Fredoka One,cursive;color:{{lu:bbBorder}};font-size:13px;letter-spacing:0.04em;margin-bottom:6px;">✂️ ' + label + '</div>' +
         '<div style="flex:1;display:flex;justify-content:center;align-items:center;min-height:0;">' +
           '<img src="' + luImgSrc(imgUrl) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="paper doll"/>' +
         '</div>' +
@@ -6351,8 +6950,8 @@ ${luFooter("Howe Academy · Lucy Howe · Weekly Review", "Week " + weekNum + " �
 
   function luPageBb1(weekNum, b64Dotdot) {
     var leftCol = b64Dotdot
-      ? '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">💜 Connect the dots — then color your picture!</div>\n      <div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:12px;border:2px solid #fce7f3;">\n        <img src="' + luImgSrc(b64Dotdot) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="dot-to-dot"/>\n      </div>\n    </div>'
-      : '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">💜 Connect 1 → 12 to make a shape! Then color it!</div>\n      <div style="display:flex;justify-content:center;align-items:center;flex:1;">\n        <div style="font-family:Fredoka One,cursive;color:#f9a8d4;font-size:14px;text-align:center;">Dot-to-dot coming soon! ✨</div>\n      </div>\n    </div>';
+      ? '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">💜 Connect the dots — then color your picture!</div>\n      <div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:12px;border:2px solid {{lu:pinkLine}};">\n        <img src="' + luImgSrc(b64Dotdot) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="dot-to-dot"/>\n      </div>\n    </div>'
+      : '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">💜 Connect 1 → 12 to make a shape! Then color it!</div>\n      <div style="display:flex;justify-content:center;align-items:center;flex:1;">\n        <div style="font-family:Fredoka One,cursive;color:{{lu:bbBorder}};font-size:14px;text-align:center;">Dot-to-dot coming soon! ✨</div>\n      </div>\n    </div>';
     return `<div class="page-label">Brain Break — back of Monday (double-sided)</div>
 <div class="page">
 <div class="bb-stripe"></div>
@@ -6390,7 +6989,7 @@ ${luStdHeader("Howe Academy · " + lvG("1st Grade") + " · Calendar", "This Mont
 <div class="body" style="gap:8px;">
   <div class="mood-row" style="padding:6px 16px;">
     <div style="font-family:'Fredoka One',cursive;font-size:24px;color:var(--lu-dark);line-height:1;">${semoji} ${info.month} ${info.year}</div>
-    <div style="font-size:11px;font-weight:700;color:var(--lu-mid);">${sname ? sname + " · " : ""}this week is the purple row · X off each day as it comes</div>
+    <div style="font-size:11px;font-weight:700;color:var(--lu-mid);">${sname ? sname + " · " : ""}this week is the {{lu:rowWord}} row · X off each day as it comes</div>
   </div>
   <div class="lm-facts">
     <div class="lm-fact"><div class="lm-fact-n">${info.daysIn}</div><div class="lm-fact-l">days in ${info.month}</div></div>
@@ -6411,10 +7010,10 @@ ${luFooter("Howe Academy · Lucy Howe · " + lvG("1st Grade"), weekDates)}
   }
 
   function luPageMonths(weekNum, weekDates, currentMonth) {
-    var band = { Winter: ["#eff6ff", "#bfdbfe", "#2563eb"], Spring: ["#f0fdf4", "#bbf7d0", "#16a34a"], Summer: ["#fffbeb", "#fde68a", "#d97706"], Fall: ["#fff7ed", "#fed7aa", "#c2410c"] };
+    var band = { Winter: ["{{lu:winterBg}}", "{{lu:winterLine}}", "{{lu:winterInk}}"], Spring: ["{{lu:springBg}}", "{{lu:springLine}}", "{{lu:springInk}}"], Summer: ["{{lu:summerBg}}", "{{lu:summerLine}}", "{{lu:summerInk}}"], Fall: ["{{lu:fallBg}}", "{{lu:fallLine}}", "{{lu:fallInk}}"] };
     var cur = String(currentMonth || "").trim().toLowerCase();
     var rows = SEASONS.map(function (s) {
-      var name = s[0], emoji = s[1], months = s[2], b = band[name] || ["#fff", "#ddd", "#333"];
+      var name = s[0], emoji = s[1], months = s[2], b = band[name] || ["{{lu:fff}}", "{{lu:seasonLine}}", "{{lu:seasonInk}}"];
       var cards = months.map(function (m) {
         var mnum = MONTHS.indexOf(m) + 1, now = (m.toLowerCase() === cur) ? " now" : "", star = (m.toLowerCase() === cur) ? '<span class="mo-star">⭐</span>' : "";
         return '<div class="mo-card' + now + '" style="border-color:' + b[1] + ';">' + star + '<div class="mo-name">' + m + '</div><div class="mo-num">month ' + mnum + '</div></div>';
@@ -6642,7 +7241,7 @@ ${luFooter("Howe Academy · Lucy Howe · Daily", cap(day) + " · " + dateStr)}
   function luPageBb2Coloring(weekNum, b64, category) {
     var lbl = LUCY_DATA.category_labels[category] || ["🎨 Color Me!", "Color this page with your most magical colors! ✨"];
     var title = lbl[0], prompt = lbl[1];
-    var imgHtml = b64 ? '<img src="' + luImgSrc(b64) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="Coloring page"/>' : '<div style="font-family:Fredoka One,cursive;font-size:18px;color:#fce7f3;text-align:center;">Coloring page — add your image here!</div>';
+    var imgHtml = b64 ? '<img src="' + luImgSrc(b64) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="Coloring page"/>' : '<div style="font-family:Fredoka One,cursive;font-size:18px;color:{{lu:pinkLine}};text-align:center;">Coloring page — add your image here!</div>';
     return `<div class="page-label">Brain Break — back of Tuesday (double-sided)</div>
 <div class="page">
 <div class="bb-stripe"></div>
@@ -6660,19 +7259,19 @@ ${luFooter("Howe Academy · Lucy Howe · Daily", cap(day) + " · " + dateStr)}
   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;flex-shrink:0;">
     <div class="bb-card-rose" style="display:flex;flex-direction:column;gap:5px;">
       <div class="bb-label" style="font-size:11px;">🌟 Give it a name!</div>
-      <div style="border-bottom:2.5px solid #fecdd3;height:28px;"></div>
+      <div style="border-bottom:2.5px solid {{lu:roseLine}};height:28px;"></div>
       <div class="bb-label" style="font-size:11px;margin-top:4px;">✨ Its magic power?</div>
-      <div style="border-bottom:2.5px solid #fecdd3;height:28px;"></div>
+      <div style="border-bottom:2.5px solid {{lu:roseLine}};height:28px;"></div>
     </div>
     <div class="bb-card-lilac" style="display:flex;flex-direction:column;gap:5px;">
       <div class="bb-label" style="font-size:11px;">💭 What's it thinking?</div>
-      <div style="flex:1;min-height:70px;border:2px dashed #e9d5ff;border-radius:8px;background:white;position:relative;"><span style="position:absolute;bottom:6px;left:10px;font-size:11px;color:#e9d5ff;font-style:italic;">draw a thought bubble!</span></div>
+      <div style="flex:1;min-height:70px;border:2px dashed {{lu:lilacLine}};border-radius:8px;background:{{lu:whiteName}};position:relative;"><span style="position:absolute;bottom:6px;left:10px;font-size:11px;color:{{lu:lilacLine}};font-style:italic;">draw a thought bubble!</span></div>
     </div>
     <div class="bb-card" style="display:flex;flex-direction:column;gap:5px;">
       <div class="bb-label" style="font-size:11px;">🌈 Favorite color used?</div>
-      <div style="border-bottom:2.5px solid #fecdd3;height:28px;"></div>
+      <div style="border-bottom:2.5px solid {{lu:roseLine}};height:28px;"></div>
       <div class="bb-label" style="font-size:11px;margin-top:4px;">⭐ Star rating!</div>
-      <div style="font-size:22px;letter-spacing:4px;color:#fce7f3;">★★★★★</div>
+      <div style="font-size:22px;letter-spacing:4px;color:{{lu:pinkLine}};">★★★★★</div>
     </div>
   </div>
 </div>
@@ -6689,7 +7288,7 @@ ${luFooter("Howe Academy · Lucy Howe · Daily", cap(day) + " · " + dateStr)}
       ? '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">✏️ Finish the other half — make it match!</div>\n      <div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:12px;">\n        <img src="' + luImgSrc(b64Symmetry) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="symmetry drawing"/>\n      </div>\n    </div>'
       : '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">✏️ Finish the other half — make it match!</div>\n      <div class="bb-draw" style="flex:1;min-height:120px;"><div class="bb-draw-hint">✏️ Mirror drawing</div></div>\n    </div>';
     var patternTail = b64Pattern
-      ? '<div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:10px;border:2px solid #fce7f3;min-height:80px;"><img src="' + luImgSrc(b64Pattern) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="pattern activity"/></div>'
+      ? '<div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:10px;border:2px solid {{lu:pinkLine}};min-height:80px;"><img src="' + luImgSrc(b64Pattern) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="pattern activity"/></div>'
       : '<div class="bb-draw" style="flex:1;min-height:80px;"><div class="bb-draw-hint">🔷 more patterns!</div></div>';
     return `<div class="page-label">Brain Break — back of Wednesday (double-sided)</div>
 <div class="page">
@@ -6705,41 +7304,41 @@ ${luFooter("Howe Academy · Lucy Howe · Daily", cap(day) + " · " + dateStr)}
       <div class="bb-label">🔷 What shape comes next? Draw it in the box!</div>
       <div class="bb-card" style="display:flex;flex-direction:column;gap:12px;flex-shrink:0;">
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;">
-          <svg viewBox="0 0 36 36" width="34" height="34"><path d="M18,29 Q9,22 8,15 Q7,7 18,10 Q29,7 28,15 Q27,22 18,29Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 21,14 32,14 23,20 26,30 18,24 10,30 13,20 4,14 15,14" fill="white" stroke="#c084fc" stroke-width="2.5"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><path d="M18,29 Q9,22 8,15 Q7,7 18,10 Q29,7 28,15 Q27,22 18,29Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 21,14 32,14 23,20 26,30 18,24 10,30 13,20 4,14 15,14" fill="white" stroke="#c084fc" stroke-width="2.5"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><path d="M18,29 Q9,22 8,15 Q7,7 18,10 Q29,7 28,15 Q27,22 18,29Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <span style="font-family:Fredoka One,cursive;font-size:18px;color:#f9a8d4;padding:0 2px;">→</span>
-          <div style="width:40px;height:40px;border:2.5px dashed #f9a8d4;border-radius:8px;background:#fff7fb;flex-shrink:0;"></div>
+          <svg viewBox="0 0 36 36" width="34" height="34"><path d="M18,29 Q9,22 8,15 Q7,7 18,10 Q29,7 28,15 Q27,22 18,29Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 21,14 32,14 23,20 26,30 18,24 10,30 13,20 4,14 15,14" fill="{{lu:whiteName}}" stroke="{{lu:bbLilac}}" stroke-width="2.5"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><path d="M18,29 Q9,22 8,15 Q7,7 18,10 Q29,7 28,15 Q27,22 18,29Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 21,14 32,14 23,20 26,30 18,24 10,30 13,20 4,14 15,14" fill="{{lu:whiteName}}" stroke="{{lu:bbLilac}}" stroke-width="2.5"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><path d="M18,29 Q9,22 8,15 Q7,7 18,10 Q29,7 28,15 Q27,22 18,29Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <span style="font-family:Fredoka One,cursive;font-size:18px;color:{{lu:bbBorder}};padding:0 2px;">→</span>
+          <div style="width:40px;height:40px;border:2.5px dashed {{lu:bbBorder}};border-radius:8px;background:{{lu:pinkWash}};flex-shrink:0;"></div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;">
-          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17" fill="white" stroke="#fb7185" stroke-width="3"/></svg>
-          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="9"  fill="white" stroke="#fb7185" stroke-width="2.5"/></svg>
-          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17" fill="white" stroke="#fb7185" stroke-width="3"/></svg>
-          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="9"  fill="white" stroke="#fb7185" stroke-width="2.5"/></svg>
-          <span style="font-family:Fredoka One,cursive;font-size:18px;color:#f9a8d4;padding:0 2px;">→</span>
-          <div style="width:40px;height:40px;border:2.5px dashed #f9a8d4;border-radius:8px;background:#fff7fb;flex-shrink:0;"></div>
+          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17" fill="{{lu:whiteName}}" stroke="{{lu:bbRose}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="9"  fill="{{lu:whiteName}}" stroke="{{lu:bbRose}}" stroke-width="2.5"/></svg>
+          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="17" fill="{{lu:whiteName}}" stroke="{{lu:bbRose}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="9"  fill="{{lu:whiteName}}" stroke="{{lu:bbRose}}" stroke-width="2.5"/></svg>
+          <span style="font-family:Fredoka One,cursive;font-size:18px;color:{{lu:bbBorder}};padding:0 2px;">→</span>
+          <div style="width:40px;height:40px;border:2.5px dashed {{lu:bbBorder}};border-radius:8px;background:{{lu:pinkWash}};flex-shrink:0;"></div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;">
-          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 33,33 3,33" fill="white" stroke="#c084fc" stroke-width="3"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><circle cx="18" cy="18" r="14" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 33,33 3,33" fill="white" stroke="#c084fc" stroke-width="3"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><circle cx="18" cy="18" r="14" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 33,33 3,33" fill="white" stroke="#c084fc" stroke-width="3"/></svg>
-          <span style="font-family:Fredoka One,cursive;font-size:18px;color:#f9a8d4;padding:0 2px;">→</span>
-          <div style="width:40px;height:40px;border:2.5px dashed #f9a8d4;border-radius:8px;background:#fff7fb;flex-shrink:0;"></div>
+          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 33,33 3,33" fill="{{lu:whiteName}}" stroke="{{lu:bbLilac}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><circle cx="18" cy="18" r="14" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 33,33 3,33" fill="{{lu:whiteName}}" stroke="{{lu:bbLilac}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><circle cx="18" cy="18" r="14" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 36 36" width="34" height="34"><polygon points="18,4 33,33 3,33" fill="{{lu:whiteName}}" stroke="{{lu:bbLilac}}" stroke-width="3"/></svg>
+          <span style="font-family:Fredoka One,cursive;font-size:18px;color:{{lu:bbBorder}};padding:0 2px;">→</span>
+          <div style="width:40px;height:40px;border:2.5px dashed {{lu:bbBorder}};border-radius:8px;background:{{lu:pinkWash}};flex-shrink:0;"></div>
         </div>
         <div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;">
-          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 34 34" width="32" height="32"><polygon points="17,3 20,12 30,12 22,18 25,27 17,22 9,27 12,18 4,12 14,12" fill="white" stroke="#c084fc" stroke-width="2.5"/></svg>
-          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="white" stroke="#f472b6" stroke-width="3"/></svg>
-          <span style="font-family:Fredoka One,cursive;font-size:18px;color:#f9a8d4;padding:0 2px;">→</span>
-          <div style="width:40px;height:40px;border:2.5px dashed #f9a8d4;border-radius:8px;background:#fff7fb;flex-shrink:0;"></div>
+          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 34 34" width="32" height="32"><polygon points="17,3 20,12 30,12 22,18 25,27 17,22 9,27 12,18 4,12 14,12" fill="{{lu:whiteName}}" stroke="{{lu:bbLilac}}" stroke-width="2.5"/></svg>
+          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <svg viewBox="0 0 34 34" width="32" height="32"><path d="M17,27 Q9,20 8,14 Q7,7 17,10 Q27,7 26,14 Q25,20 17,27Z" fill="{{lu:whiteName}}" stroke="{{lu:bbPink}}" stroke-width="3"/></svg>
+          <span style="font-family:Fredoka One,cursive;font-size:18px;color:{{lu:bbBorder}};padding:0 2px;">→</span>
+          <div style="width:40px;height:40px;border:2.5px dashed {{lu:bbBorder}};border-radius:8px;background:{{lu:pinkWash}};flex-shrink:0;"></div>
         </div>
-        <div style="border-top:1.5px solid #fce7f3;padding-top:5px;font-family:Fredoka One,cursive;font-size:11px;color:#f9a8d4;">
+        <div style="border-top:1.5px solid {{lu:pinkLine}};padding-top:5px;font-family:Fredoka One,cursive;font-size:11px;color:{{lu:bbBorder}};">
           Answers: ⭐ &nbsp;·&nbsp; big ○ &nbsp;·&nbsp; ○ &nbsp;·&nbsp; ⭐
         </div>
       </div>
@@ -6757,7 +7356,7 @@ ${luFooter("Howe Academy · Lucy Howe · Daily", cap(day) + " · " + dateStr)}
 
   function luPageBb4(weekNum, b64Maze) {
     var rightCol = b64Maze
-      ? '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">🌸 Find your way through the maze!</div>\n      <div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:12px;border:2px solid #fce7f3;">\n        <img src="' + luImgSrc(b64Maze) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="maze"/>\n      </div>\n    </div>'
+      ? '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">🌸 Find your way through the maze!</div>\n      <div style="flex:1;display:flex;justify-content:center;align-items:center;overflow:hidden;border-radius:12px;border:2px solid {{lu:pinkLine}};">\n        <img src="' + luImgSrc(b64Maze) + '" style="max-width:100%;max-height:100%;object-fit:contain;" alt="maze"/>\n      </div>\n    </div>'
       : '\n    <div style="display:flex;flex-direction:column;gap:5px;">\n      <div class="bb-label">🌸 Find your way through the maze!</div>\n      <div class="bb-draw" style="flex:1;min-height:120px;"><div class="bb-draw-hint">🌸 Maze coming soon!</div></div>\n    </div>';
     return `<div class="page-label">Brain Break — back of Thursday (double-sided)</div>
 <div class="page">
@@ -6797,51 +7396,51 @@ ${rightCol}
   function luPageCreative(weekNum) {
     return `<div class="page-label">Creative Page — back of Friday (double-sided)</div>
 <div class="page">
-<div style="height:5px;background:linear-gradient(90deg,#f472b6,#c084fc,#fb7185,#c084fc,#f472b6);flex-shrink:0;"></div>
+<div style="height:5px;background:linear-gradient(90deg,{{lu:bbPink}},{{lu:bbLilac}},{{lu:bbRose}},{{lu:bbLilac}},{{lu:bbPink}});flex-shrink:0;"></div>
 <div style="padding:10px 40px 8px;background:var(--bb-pale);border-bottom:1.5px solid var(--bb-border);flex-shrink:0;display:flex;justify-content:space-between;align-items:center;">
   <div>
-    <div style="font-family:'Fredoka One',cursive;font-size:24px;color:#be185d;">🎨 My Creative Page!</div>
-    <div style="font-family:'Nunito',sans-serif;font-size:9px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#f9a8d4;margin-top:2px;">draw · color · create — anything you want!</div>
+    <div style="font-family:'Fredoka One',cursive;font-size:24px;color:{{lu:pink}};">🎨 My Creative Page!</div>
+    <div style="font-family:'Nunito',sans-serif;font-size:9px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:{{lu:bbBorder}};margin-top:2px;">draw · color · create — anything you want!</div>
   </div>
   <div style="text-align:right;">
-    <div style="font-family:'Fredoka One',cursive;font-size:16px;color:#f472b6;">Week ${weekNum} Done! 🌟</div>
-    <div style="font-family:'Nunito',sans-serif;font-size:9px;font-weight:700;color:#f9a8d4;margin-top:2px;">Amazing job, Lucy! 🦄</div>
+    <div style="font-family:'Fredoka One',cursive;font-size:16px;color:{{lu:bbPink}};">Week ${weekNum} Done! 🌟</div>
+    <div style="font-family:'Nunito',sans-serif;font-size:9px;font-weight:700;color:{{lu:bbBorder}};margin-top:2px;">Amazing job, Lucy! 🦄</div>
   </div>
 </div>
 <div style="padding:10px 40px 8px;flex:1;display:flex;flex-direction:column;gap:10px;overflow:hidden;min-height:0;">
-  <div style="background:white;border:2px solid var(--bb-border);border-radius:12px;padding:7px 18px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
-    <div style="font-family:'Fredoka One',cursive;font-size:14px;color:#be185d;">You finished Week ${weekNum}! Way to go!</div>
+  <div style="background:{{lu:whiteName}};border:2px solid var(--bb-border);border-radius:12px;padding:7px 18px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+    <div style="font-family:'Fredoka One',cursive;font-size:14px;color:{{lu:pink}};">You finished Week ${weekNum}! Way to go!</div>
     <div style="font-size:20px;display:flex;gap:8px;">🦄🌈⭐🎉💜</div>
   </div>
   <div style="flex:2;display:flex;flex-direction:column;min-height:0;">
-    <div style="font-family:'Fredoka One',cursive;font-size:14px;color:#be185d;margin-bottom:5px;">✏️ Draw ANYTHING you want here — this is YOUR page!</div>
-    <div style="flex:1;min-height:0;border:3px dashed #f9a8d4;border-radius:14px;background:#fff7fb;position:relative;">
+    <div style="font-family:'Fredoka One',cursive;font-size:14px;color:{{lu:pink}};margin-bottom:5px;">✏️ Draw ANYTHING you want here — this is YOUR page!</div>
+    <div style="flex:1;min-height:0;border:3px dashed {{lu:bbBorder}};border-radius:14px;background:{{lu:pinkWash}};position:relative;">
       <span style="position:absolute;top:10px;left:12px;font-size:22px;opacity:0.2;">🌸</span>
       <span style="position:absolute;top:10px;right:12px;font-size:22px;opacity:0.2;">⭐</span>
       <span style="position:absolute;bottom:10px;left:12px;font-size:22px;opacity:0.2;">🦋</span>
       <span style="position:absolute;bottom:10px;right:12px;font-size:22px;opacity:0.2;">🌈</span>
-      <div style="position:absolute;bottom:10px;left:16px;font-family:'Nunito',sans-serif;font-size:12px;color:#fad1e8;font-style:italic;">your masterpiece goes here ✨</div>
+      <div style="position:absolute;bottom:10px;left:16px;font-family:'Nunito',sans-serif;font-size:12px;color:{{lu:pinkHint}};font-style:italic;">your masterpiece goes here ✨</div>
     </div>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;flex-shrink:0;">
     <div class="bb-card-rose" style="display:flex;flex-direction:column;gap:5px;">
-      <div style="font-family:'Fredoka One',cursive;font-size:12px;color:#be185d;">👨‍👩‍👧 Draw your family!</div>
-      <div style="height:100px;border:2px dashed #fecdd3;border-radius:8px;background:white;"></div>
+      <div style="font-family:'Fredoka One',cursive;font-size:12px;color:{{lu:pink}};">👨‍👩‍👧 Draw your family!</div>
+      <div style="height:100px;border:2px dashed {{lu:roseLine}};border-radius:8px;background:{{lu:whiteName}};"></div>
     </div>
     <div class="bb-card-lilac" style="display:flex;flex-direction:column;gap:5px;">
-      <div style="font-family:'Fredoka One',cursive;font-size:12px;color:#9333ea;">🍕 Draw your favorite food!</div>
-      <div style="height:100px;border:2px dashed #e9d5ff;border-radius:8px;background:white;"></div>
+      <div style="font-family:'Fredoka One',cursive;font-size:12px;color:{{lu:violet}};">🍕 Draw your favorite food!</div>
+      <div style="height:100px;border:2px dashed {{lu:lilacLine}};border-radius:8px;background:{{lu:whiteName}};"></div>
     </div>
     <div class="bb-card" style="display:flex;flex-direction:column;gap:5px;">
-      <div style="font-family:'Fredoka One',cursive;font-size:12px;color:#be185d;">🏠 Draw your dream house!</div>
-      <div style="height:100px;border:2px dashed #f9a8d4;border-radius:8px;background:white;"></div>
+      <div style="font-family:'Fredoka One',cursive;font-size:12px;color:{{lu:pink}};">🏠 Draw your dream house!</div>
+      <div style="height:100px;border:2px dashed {{lu:bbBorder}};border-radius:8px;background:{{lu:whiteName}};"></div>
     </div>
   </div>
 </div>
 <div style="padding:5px 40px;border-top:1.5px solid var(--bb-border);background:var(--bb-pale);flex-shrink:0;display:flex;justify-content:space-between;align-items:center;">
-  <div style="font-family:'Nunito',sans-serif;font-size:8px;font-weight:600;color:#f9a8d4;letter-spacing:0.06em;text-transform:uppercase;">Howe Academy · Lucy Howe · Creative Page</div>
+  <div style="font-family:'Nunito',sans-serif;font-size:8px;font-weight:600;color:{{lu:bbBorder}};letter-spacing:0.06em;text-transform:uppercase;">Howe Academy · Lucy Howe · Creative Page</div>
   <div style="font-size:14px;">🦄</div>
-  <div style="font-family:'Nunito',sans-serif;font-size:8px;font-weight:600;color:#f9a8d4;letter-spacing:0.06em;text-transform:uppercase;">Week ${weekNum} · Back of Friday</div>
+  <div style="font-family:'Nunito',sans-serif;font-size:8px;font-weight:600;color:{{lu:bbBorder}};letter-spacing:0.06em;text-transform:uppercase;">Week ${weekNum} · Back of Friday</div>
 </div>
 </div>`;
   }
@@ -7090,7 +7689,7 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     "  .ph-sounds { font-family:'Nunito',sans-serif; font-size:11px; font-weight:800; color:var(--lu-mid); margin-left:6px; text-transform:none; letter-spacing:0; min-width:0; overflow:hidden; text-overflow:ellipsis; }\n" +
     "  .ph-lesson { font-size:8.5px; font-weight:800; color:var(--muted); margin-left:auto; padding-left:6px; flex-shrink:0; }\n" +
     "  .ph-review { display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:11px; font-weight:700; color:var(--ink); margin-top:4px; }\n" +
-    "  .ph-chip { font-size:10px; font-weight:700; color:var(--lu-dark); background:white; border:1.5px solid var(--lu-light); border-radius:6px; padding:0 6px; }\n" +
+    "  .ph-chip { font-size:10px; font-weight:700; color:var(--lu-dark); background:{{lu:whiteName}}; border:1.5px solid var(--lu-light); border-radius:6px; padding:0 6px; }\n" +
     // the card has the same 229px it always had and the review row is new, so the book-driven card runs compact:
     // smaller display + words, a 26px trace, a 24px writing line, and no draw box (it was already collapsing to 0–4px
     // on task-heavy days — see the 2026-08-30 note on the closing block).
@@ -7146,14 +7745,14 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
   var LU_WORDS_CSS = "\n  .lw-apps { display:flex; flex-direction:column; min-height:0; }\n" +
     "  .lw-chips { line-height:1; }\n" +
     "  .lw-chips .pill { font-size:9px; padding:2px 7px; margin:1px 2px 1px 0; }\n" +
-    "  .lw-word { margin-top:auto; background:white; border:1.5px solid var(--lu-plight); border-radius:9px; padding:4px 10px 5px; }\n" +
+    "  .lw-word { margin-top:auto; background:{{lu:whiteName}}; border:1.5px solid var(--lu-plight); border-radius:9px; padding:4px 10px 5px; }\n" +
     "  .lw-head { display:flex; align-items:center; gap:6px; }\n" +
     "  .lw-head .slabel { margin:0; }\n" +
     "  .lw-rev { margin-left:auto; font-size:9px; font-weight:800; color:var(--lu-gold); white-space:nowrap; }\n" +
     "  .lw-big { font-family:'Fraunces',serif; font-size:28px; font-weight:700; color:var(--lu-dark); line-height:1.05; }\n" +
     "  .lw-trace { margin:0; }\n" +
     "  .lw-write { display:flex; align-items:flex-end; gap:6px; font-size:10px; font-weight:800; color:var(--lu-mid); }\n" +
-    "  .lw-write .lw-line { flex:1; border-bottom:2px solid #d1d5db; height:22px; }\n" +
+    "  .lw-write .lw-line { flex:1; border-bottom:2px solid {{lu:border}}; height:22px; }\n" +
     "  .lw-cap { font-size:10px; font-weight:700; color:var(--muted); margin-top:3px; }\n";
   function luDeckOf(items, subject) {
     return (items || []).filter(function (it) { return it && String(it.subject || "").trim().toLowerCase() === subject && String(it.prompt || "").trim(); });
@@ -7373,13 +7972,13 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
       focus: { emoji: "🔢", label: desc.label, detail: desc.detail, sub: subLine }
     };
   }
-  var LU_MATH_INK = "#2d1b69", LU_MATH_LINE = "#7c3aed";
+  var LU_MATH_INK = "{{lu:dark}}", LU_MATH_LINE = "{{lu:mid}}";
   // Ten-frame(s) with the first number filled in, left to right, top row first ("5 and some more"). Plain dots.
   function luMathFrames(n, two) {
     var c = two ? 15 : 18, frames = two ? 2 : 1, gap = 6, W = frames * 5 * c + (frames - 1) * gap + 2, H = 2 * c + 2, out = "";
     for (var fr = 0; fr < frames; fr++) {
       var x0 = 1 + fr * (5 * c + gap);
-      out += '<rect x="' + x0 + '" y="1" width="' + (5 * c) + '" height="' + (2 * c) + '" fill="#fff" stroke="' + LU_MATH_LINE + '" stroke-width="1.6"/>';
+      out += '<rect x="' + x0 + '" y="1" width="' + (5 * c) + '" height="' + (2 * c) + '" fill="{{lu:fff}}" stroke="' + LU_MATH_LINE + '" stroke-width="1.6"/>';
       for (var i = 1; i < 5; i++) out += '<line x1="' + (x0 + i * c) + '" y1="1" x2="' + (x0 + i * c) + '" y2="' + (1 + 2 * c) + '" stroke="' + LU_MATH_LINE + '" stroke-width="1"/>';
       out += '<line x1="' + x0 + '" y1="' + (1 + c) + '" x2="' + (x0 + 5 * c) + '" y2="' + (1 + c) + '" stroke="' + LU_MATH_LINE + '" stroke-width="1"/>';
       for (var s = 0; s < 10; s++) {
@@ -7398,7 +7997,7 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     var X = function (k) { return (m + k * u).toFixed(1); };
     if (showPath) {
       for (var k = 1; k <= R; k++) {
-        out += '<rect x="' + X(k - 1) + '" y="' + y + '" width="' + u.toFixed(1) + '" height="' + ph + '" fill="#fff" stroke="' + LU_MATH_LINE + '" stroke-width="1.3"/>' +
+        out += '<rect x="' + X(k - 1) + '" y="' + y + '" width="' + u.toFixed(1) + '" height="' + ph + '" fill="{{lu:fff}}" stroke="' + LU_MATH_LINE + '" stroke-width="1.3"/>' +
           '<text x="' + (m + (k - 0.5) * u).toFixed(1) + '" y="' + (y + ph / 2 + fs * 0.36).toFixed(1) + '" text-anchor="middle" font-size="' + fs + '" font-weight="700" fill="' + LU_MATH_INK + '">' + k + '</text>';
       }
       y += ph + (showLine ? 4 : 1);
@@ -7472,7 +8071,7 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     "  .lm-cap { font-size:9.5px; font-weight:700; color:var(--lu-dark); line-height:1.3; text-align:right; }\n" +
     "  .lm-cap-f { font-family:'Fredoka One',cursive; font-size:12px; color:var(--lu-mid); }\n" +
     "  .lm-frame { display:block; flex:0 0 auto; }\n" +
-    "  .lm-strip { display:flex; align-items:center; gap:8px; background:white; border:1.5px solid var(--lu-light); border-radius:8px; padding:1px 8px; }\n" +
+    "  .lm-strip { display:flex; align-items:center; gap:8px; background:{{lu:whiteName}}; border:1.5px solid var(--lu-light); border-radius:8px; padding:1px 8px; }\n" +
     "  .lm-strip-lab { flex:0 0 64px; font-size:8.5px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:0.06em; line-height:1.3; }\n" +
     "  .lm-strip-svg { display:block; flex:1; min-width:0; }\n";
   // LU_MATH_END
@@ -7553,14 +8152,14 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
   function lrTier(lv, p) { var t = LR_TIER[lv] || 5; return lrLoad(p) > LR_HEAVY[t] ? t + 1 : t; }
   var LR_CSS = "\n  /* NBLADREAD — Read and answer */\n" +
     "  .lr-body { padding:12px 46px 8px; }\n" +
-    "  .lr-how { flex-shrink:0; font-weight:800; color:var(--lu-dark); background:var(--lu-gpale); border:1.5px solid #e8d9a8; border-radius:9px; padding:5px 14px; }\n" +
+    "  .lr-how { flex-shrink:0; font-weight:800; color:var(--lu-dark); background:var(--lu-gpale); border:1.5px solid {{lu:goldLine}}; border-radius:9px; padding:5px 14px; }\n" +
     "  .lr-psg { flex-shrink:0; background:var(--lu-pale); border:1.5px solid var(--lu-light); border-radius:12px; }\n" +
     "  .lr-title { font-family:'Fredoka One',cursive; color:var(--lu-mid); line-height:1.2; margin-bottom:4px; }\n" +
     "  .lr-text p { color:var(--ink); margin-bottom:0.45em; }\n" +
     "  .lr-text p:last-child { margin-bottom:0; }\n" +
     "  .lr-qs { display:flex; flex-direction:column; padding-top:4px; }\n" +
     "  .lr-stem { display:flex; align-items:flex-start; gap:9px; font-weight:800; color:var(--ink); line-height:1.3; }\n" +
-    "  .lr-n { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; background:var(--lu-pink); color:white; font-family:'Fredoka One',cursive; }\n" +
+    "  .lr-n { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; background:var(--lu-pink); color:{{lu:whiteName}}; font-family:'Fredoka One',cursive; }\n" +
     "  .lr-cs { display:flex; flex-wrap:wrap; align-items:center; gap:5px 30px; margin-top:6px; }\n" +
     "  .lr-cs.lr-col { flex-direction:column; align-items:flex-start; }\n" +
     "  .lr-cs.lr-grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; align-items:start; }\n" +
@@ -7568,7 +8167,7 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     "  .lr-text.lr-two { display:grid; grid-template-columns:1fr 1fr; gap:0 30px; align-items:start; }\n" +
     "  .lr-two > div > p { margin-bottom:0.45em; }\n" +
     "  .lr-c { display:inline-flex; align-items:center; color:var(--ink); font-weight:600; line-height:1.3; }\n" +
-    "  .lr-l { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:2px solid var(--lu-mid); border-radius:50%; background:white; color:var(--lu-dark); font-weight:800; margin-right:9px; }\n" +
+    "  .lr-l { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; border:2px solid var(--lu-mid); border-radius:50%; background:{{lu:whiteName}}; color:var(--lu-dark); font-weight:800; margin-right:9px; }\n" +
     "  .lr-why { font-size:10.5px; color:var(--muted); line-height:1.45; }\n" +
     Object.keys(LR_SIZES).map(function (t) {
       var s = LR_SIZES[t], c = "  .lr-t" + t;
@@ -7626,6 +8225,7 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
       var rows = (Array.isArray(p.q) ? p.q : []).map(function (q, i) {
         var k = LR_LETTERS.indexOf(String(q.ans || "")), w = (k >= 0 && Array.isArray(q.c) && q.c[k] != null) ? q.c[k] : "";
         return '<div class="key-row"><div class="key-label" style="min-width:16px;">' + (i + 1) + '.</div><div><span class="key-ans">' + lrEsc(q.ans) + ' — ' + lrEsc(w) + '</span>' +
+          lrWfMark(pg, q) +   // LR_WFMARK: "✍ written first" after the answer of a question that printed write-first this week
           '<div class="lr-why">' + lrEsc(q.why) + '</div></div></div>';
       }).join("\n");
       return '  <div class="key-section" style="flex-shrink:0;">\n    <div class="key-head">' + cap(pg.day) + ' — “' + lrEsc(p.title) + '” · ' + lrEsc(pg.x.label) + ' · passage ' + pg.x.num + ' of ' + pg.x.of + '</div>\n' +
@@ -7649,9 +8249,182 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
   function nbLadReadPages(kid, opt) {
     opt = opt || {};
     var g = pkSpec(kid, opt) ? null : GENERATORS[kid];
-    return { reading: !!(g && g.build === generateLucy), number: false };
+    if (lr3Prints(g)) return { reading: true, number: false };   // NBLADREAD3: the 4th- and 6th-grade notebooks print it too
+    return { reading: !!(g && g.build === generateLucy), number: lntPrints(kid, opt) };   // NBLADNUM: number questions print in the Pre-K / K and 1st-grade notebooks
   }
   // NBLADREAD_END
+
+  // NBLADREAD3_START — 📖 "Read and answer" in the 4th- and 6th-grade notebooks + write-first days: slice 3 of the notebook
+  // ladders (notebooks study, her words 2026-11-23/24: "Build it"; reading "twice a week sounds great"; from 3rd grade up
+  // "Write first some days"; "A full page" for the 6th–8th grade passages; the 4th-grade notebook's eight old built-in
+  // passages — first "Retire them", then deleted: EL_OLDPASS_OUT, her call 2026-11-24 "Delete them"). The slice-2 page (lrText, lrChoices, lrTier, LR_SIZES, LR_CSS) is
+  // the one builder: here it gets each notebook's own header, footer, colours and fonts (LR3_LOOKS — no new theme).
+  //  • The days and the passages are slice 2's (lrWeek: the reading ladder's day ticks, default the 2nd and 4th school day).
+  //  • Where: each reading page goes right behind that day's own pages (its daily page, its Daily Grams page, its brain break or
+  //    creative page). Those two notebooks pair no page with the one after it (the Daily Grams page already moves every later
+  //    page by one), so nothing there needs a pad.
+  //  • Write-first (Mom's choice on the Ladders card, saved as the reading ladder's "wf": "one" = the week's 2nd reading day,
+  //    "both" = both, nothing = never; levels g3 and up only — never g1/g2): each question carrying the passage file's
+  //    writeFirst flag prints with three writing lines and NO choices; their choices print on the NEXT page — the back of that sheet —
+  //    under "Now turn back and check", same order and numbering; a question without the flag keeps its choices on the front.
+  //    The front must be a sheet front for its back to be its back, so when it would land on a back one Notes page goes first
+  //    (that is the only pad). Each later page then sits 2 or 3 pages further on; nothing after it in these notebooks is paired.
+  //  • The answers and why lines go only on a parent page of that notebook's own (after its other parent pages).
+  //  • The 4th-grade notebook's old built-in passages are deleted (EL_OLDPASS_OUT, 2026-11-24): its daily page's reading box is
+  //    the day's CogAT bank box or nothing, ladder on or off; nothing here gates it any more.
+  // Off, not loaded, or nothing left on the ladder → nothing here runs and every page is byte for byte what it was.
+  var LR3_WF_HEAD = "Now turn back and check: circle the choice closest to what you wrote";
+  // A notebook's look: the slice-2 colours (Lucy's variable names in LR_CSS) mapped onto that notebook's own; its title font;
+  // the colour of a writing line; and the page around the body.
+  var LR3_LOOKS = {
+    tf: { map: { "--lu-dark": "var(--tf-dark)", "--lu-gpale": "#fff3c0", "--lu-pale": "#ddeeff", "--lu-light": "var(--tf-silver-lt)", "--lu-mid": "var(--acc-read)",
+      "--lu-pink": "var(--tf-red)", "--ink": "#1a1a2e", "--muted": "#5b6474" }, font: "'Nunito',sans-serif", line: "#8ea5c4",
+      page: function (o) {
+        return '<!-- READ AND ANSWER' + (o.mode === "back" ? " (BACK)" : "") + ': ' + o.day.toUpperCase() + ' -->\n<div class="page">\n' +
+          ellHeader("Read and Answer · " + o.lab + " reading", "<span class='hl'>" + o.day.toUpperCase() + "</span> —", o.mode === "back" ? "Check" : "Read and answer", "Week", ellPad2(o.wn), lrEsc(o.date)) +
+          '\n<div class="page-body ' + o.cls + '">\n' + o.body + '</div>\n' + ellFooter("Read and Answer · " + cap(o.day), o.foot) + '\n</div>';
+      },
+      parent: function (o) {
+        return '<!-- PARENT PAGE: READ AND ANSWER -->\n<div class="page">\n' + ellHeader("TEACHING COMPANION · PARENT REFERENCE", "READ &amp;", "ANSWER", "WEEK", ellPad2(o.wn), "Parent Only") +
+          '\n  <div class="companion-accent"></div>\n<div class="page-body lr-kbody">\n' + o.body + '</div>\n' + ellFooter("Parent Guide · Read and Answer · Week " + o.wn, o.dates) + '\n</div>';
+      } },
+    ln: { map: { "--lu-dark": "var(--green-dark)", "--lu-gpale": "var(--gold-pale)", "--lu-pale": "var(--green-pale)", "--lu-light": "var(--green-light)", "--lu-mid": "var(--green-mid)",
+      "--lu-pink": "var(--green-mid)", "--ink": "var(--ink)", "--muted": "var(--muted)" }, font: "'Fraunces',serif", line: "#9ca3af",
+      page: function (o) {
+        return '<div class="page-label">Read and Answer — ' + cap(o.day) + (o.mode === "back" ? " (back)" : "") + '</div>\n<div class="page">\n\n  <div class="header">\n    <div>\n' +
+          '      <div class="header-eyebrow">Read and Answer · ' + o.lab + ' reading</div>\n      <div class="header-name">' + o.title + '</div>\n' +
+          '      <div class="header-sub">' + (o.mode === "back" ? "check · circle" : "read · think · answer") + '</div>\n    </div>\n    <div class="header-right">\n' +
+          '      <div class="header-week">' + cap(o.day) + '</div>\n      <div class="header-date">' + lrEsc(o.date) + '</div>\n    </div>\n  </div>\n  <div class="accent-bar"></div>\n\n' +
+          '  <div class="body ' + o.cls + '">\n' + o.body + '  </div>\n\n  <div class="footer">\n    <div class="footer-txt">Read and Answer · ' + cap(o.day) + '</div>\n' +
+          '    <div class="footer-snake">' + (o.emoji || "") + '</div>\n    <div class="footer-txt">' + o.foot + '</div>\n  </div>\n\n</div>';
+      },
+      parent: function (o) {
+        return '<div class="page-label">Teaching Companion — Read and Answer · answers</div>\n<div class="page">\n\n  <div class="header" style="background:#1e2d40;">\n    <div>\n' +
+          '      <div class="header-eyebrow">Teaching Companion · Parent Reference</div>\n      <div style="display:flex;align-items:center;gap:0;">\n' +
+          '        <div class="header-name" style="display:inline;">Read and Answer</div>\n        <span class="parent-badge">Parent Only</span>\n      </div>\n' +
+          '      <div class="header-sub">the right letter · the words that prove it</div>\n    </div>\n    <div class="header-right">\n      <div class="header-week">Week ' + o.wn + '</div>\n' +
+          '      <div class="header-date">' + o.dates + '</div>\n    </div>\n  </div>\n  <div class="companion-accent"></div>\n\n  <div class="body lr-kbody">\n' + o.body + '  </div>\n\n' +
+          '  <div class="footer" style="background:#1e2d40;">\n    <div class="footer-txt">Teaching Companion · Parent Reference</div>\n    <div class="footer-snake">' + (o.emoji || "") + '</div>\n' +
+          '    <div class="footer-txt">Week ' + o.wn + ' · ' + o.dates + '</div>\n  </div>\n\n</div>';
+      } },
+    lu: { line: "{{lu:lilac}}",
+      page: function (o) {
+        return '<div class="page-label">Read and Answer — ' + cap(o.day) + (o.mode === "back" ? " (back)" : "") + '</div>\n<div class="page">\n' +
+          luStdHeader("Read and Answer · " + o.lab + " reading", o.title, o.mode === "back" ? "check · circle" : "read it · think · write", cap(o.day), lrEsc(o.date), "📖 I can read!") +
+          '\n<div class="body ' + o.cls + '">\n' + o.body + '</div>\n' + luFooter("Read and Answer", o.foot) + '\n</div>';
+      },
+      pad: function () {
+        return '<div class="page-label">Notes</div>\n<div class="page">\n' + luStdHeader("Notes", "My notes", "draw · write · think", "", "", "✏️ Notes") +
+          '\n<div class="body"><div class="lr-pad"></div></div>\n' + luFooter("Notes", "") + '\n</div>';
+      } }
+  };
+  // Write-first is for levels g3 and up (a 1st/2nd-grade page always shows its choices).
+  function lr3WfLevel(lv) { return !!lv && !/^g[12]$/.test(String(lv)); }
+  function lr3Flagged(q) { return !!(q && q.writeFirst === true); }
+  // Marks this week's write-first pages (pg.wf) on slice 2's week: "one" = the week's 2nd reading day, "both" = both.
+  function lr3Flags(ctx, w, look) {
+    if (!w) return w;
+    var wf = String((ctx && ctx.ladders && ctx.ladders.reading && ctx.ladders.reading.wf) || "");
+    w.pages.forEach(function (pg, k) {
+      pg.wf = (wf === "both" || (wf === "one" && k === 1)) && lr3WfLevel(pg.x.lv) && (Array.isArray(pg.x.item.q) ? pg.x.item.q : []).some(lr3Flagged);
+    });
+    w.look = look;
+    return w;
+  }
+  // This week's reading pages for an older notebook (slice 2's lrWeek), or null → nothing new prints.
+  // look = { k: "tf" | "ln", wn, dates, emoji, pad }.
+  function lr3Week(ctx, days, look) { return lr3Flags(ctx, lrWeek(ctx, days), look); }
+  // The body of a reading page: "plain" (slice 2's page exactly), "front" (a write-first day) or "back" (its choices).
+  var LR3_WL = { 1: 34, 2: 32, 3: 30, 4: 28, 5: 27, 6: 26, 7: 26 };
+  function lr3Stem(i, q) { return '<div class="lr-stem"><span class="lr-n">' + (i + 1) + '</span><span>' + lrEsc(q && q.text) + '</span></div>'; }
+  function lr3Body(p, t, mode) {
+    var qs = Array.isArray(p.q) ? p.q : [];
+    if (mode === "back") return '  <div class="lr-how lr-back">↩ ' + LR3_WF_HEAD + '.</div>\n' +
+      '  <div class="lr-qs">' + qs.map(function (q, i) { return lr3Flagged(q) ? '<div class="lr-q">' + lr3Stem(i, q) + lrChoices(q.c, t) + '</div>' : ""; }).filter(Boolean).join("\n") + '</div>\n';
+    var wf = mode === "front", all = wf && qs.every(lr3Flagged), tx = lrText(p, t);
+    var how = !wf ? (t <= 2 ? "Read it. Then circle the best answer." : "Read the passage. Then read each question and circle the letter of the best answer.")
+      : all ? "Read the passage. Write your own answer on the lines under each question. Then turn the page over."
+      : "Read the passage. Where a question has lines, write your own answer on them. Circle the letter of the best answer for the others. Then turn the page over.";
+    return '  <div class="lr-how">📖 ' + how + '</div>\n' +
+      '  <div class="lr-psg"><div class="lr-title">' + lrEsc(p.title) + '</div><div class="lr-text' + (tx.two ? " lr-two" : "") + '">' + tx.html + '</div></div>\n' +
+      '  <div class="lr-qs">' + qs.map(function (q, i) {
+        return '<div class="lr-q">' + lr3Stem(i, q) + ((wf && lr3Flagged(q)) ? '<div class="lr-lines"><div class="lr-wl"></div><div class="lr-wl"></div><div class="lr-wl"></div></div>' : lrChoices(q && q.c, t)) + '</div>';
+      }).join("\n") + '</div>\n';
+  }
+  function lr3Page(look, day, x, mode) {
+    var p = x.item || {}, t = lrTier(x.lv || p.lv || "", p), lab = lrEsc(x.label || "");
+    return LR3_LOOKS[look.k].page({ mode: mode, day: day, date: (look.dates || {})[day] || "", wn: look.wn, lab: lab, emoji: look.emoji,
+      title: cap(day) + (mode === "back" ? " — check your answers" : " — Read and answer"), cls: "lr-body lr-t" + t + (mode === "plain" ? "" : " lr-wf"),
+      body: lr3Body(p, t, mode), foot: "Week " + look.wn + " · " + lab + " · passage " + x.num + " of " + x.of });
+  }
+  function lr3Pages(html) { return (String(html).match(/<div class="page"[ >]/g) || []).length; }
+  // Push this day's reading page(s) onto the notebook's page list. A write-first page and its back share a sheet: when the
+  // front would land on a sheet back (an odd page, counting from 0), a Notes page goes first.
+  function lr3Push(ctx, list, w, day) {
+    if (!w) return;
+    var look = w.look;
+    w.pages.forEach(function (pg) {
+      if (pg.day !== day) return;
+      if (!pg.wf) { list.push(nbTag(ctx, lr3Page(look, day, pg.x, "plain"), day, "Read and answer")); return; }
+      if (lr3Pages(list.join("\n")) % 2 === 1) list.push(nbTag(ctx, (look.pad || LR3_LOOKS[look.k].pad)(), day, "Notes"));
+      list.push(nbTag(ctx, lr3Page(look, day, pg.x, "front"), day, "Read and answer"));
+      list.push(nbTag(ctx, lr3Page(look, day, pg.x, "back"), day, "Read and answer — check"));
+    });
+  }
+  // The CSS: the older notebooks get slice 2's rules in their own colours + the write-first rules; the 1st-grade one already
+  // has slice 2's (LR_CSS) and gets only the write-first rules.
+  function lr3Css(k) {
+    var L = LR3_LOOKS[k], base = k === "lu" ? "" : LR_CSS.replace(/var\((--[\w-]+)\)/g, function (m, v) { return L.map[v] || m; }).replace(/'Fredoka One',cursive/g, L.font) +
+      "  .lr-body { gap:4px; }\n  .lr-title { font-weight:800; }\n  .lr-kbody { gap:8px; padding-top:10px; }\n  .lr-khead { font-weight:800; font-size:11px; margin:2px 0 3px; }\n  .lr-kwf { font-size:8.5px; font-weight:700; color:var(--lu-mid); }\n".replace("var(--lu-mid)", L.map["--lu-mid"]);
+    return base + "  /* NBLADREAD3 — write-first */\n  .lr-lines { display:flex; flex-direction:column; }\n  .lr-wl { border-bottom:1.5px solid " + L.line + "; }\n" +
+      "  .lr-back { font-size:15px !important; padding:9px 16px !important; }\n  .lr-pad { flex:1; border-radius:9px; background:repeating-linear-gradient(transparent,transparent 33px," + L.line + " 33px," + L.line + " 34.5px); }\n" +
+      Object.keys(LR3_WL).map(function (t) { return "  .lr-t" + t + " .lr-lines { margin-left:" + LR_SIZES[t][9] + "px; }\n  .lr-t" + t + " .lr-wl { height:" + LR3_WL[t] + "px; }\n"; }).join("");
+  }
+  // Add a <style> to a whole notebook document (one </head> in each notebook's shell).
+  function lr3AddCss(html, css) { var k = String(html).indexOf("</head>"); return k < 0 ? html : html.slice(0, k) + "<style>\n" + css + "</style>\n" + html.slice(k); }
+  // The parent page: each reading page's day, title, level and place; each question's right letter + its words and the why line;
+  // on a write-first day, which questions were written first.
+  function lr3Parent(look, weekDates, w) {
+    var secs = w.pages.map(function (pg) {
+      var p = pg.x.item || {};
+      var rows = (Array.isArray(p.q) ? p.q : []).map(function (q, i) {
+        var k = LR_LETTERS.indexOf(String(q.ans || "")), word = (k >= 0 && Array.isArray(q.c) && q.c[k] != null) ? q.c[k] : "";
+        return '<div class="key-row"><div class="key-label" style="min-width:16px;">' + (i + 1) + '.</div><div><span class="key-ans">' + lrEsc(q.ans) + ' — ' + lrEsc(word) + '</span>' +
+          ((pg.wf && lr3Flagged(q)) ? ' <span class="lr-kwf">✍ written first</span>' : '') + '<div class="lr-why">' + lrEsc(q.why) + '</div></div></div>';
+      }).join("\n");
+      return '  <div style="flex-shrink:0;">\n    <div class="lr-khead">' + cap(pg.day) + ' — “' + lrEsc(p.title) + '” · ' + lrEsc(pg.x.label) + ' · passage ' + pg.x.num + ' of ' + pg.x.of +
+        (pg.wf ? ' · write-first day' : '') + '</div>\n    <div>' + rows + '</div>\n  </div>';
+    }).join("\n");
+    var any = w.pages.some(function (pg) { return pg.wf; });
+    var how = '  <div class="lr-how" style="font-size:10.5px;font-weight:600;flex-shrink:0;line-height:1.45;"><b>How to use this page —</b> Your child reads the passage and the questions alone and answers each one; check it together afterward. ' +
+      (any ? 'On a write-first day, a question with lines was answered in your child’s own words before the choices (on the back of the sheet): an answer that says what the “why” line points to is right, even in other words. ' : '') +
+      'If an answer is off, read the words in the “why” line together and let your child find the answer again, rather than giving it.</div>\n';
+    return LR3_LOOKS[look.k].parent({ wn: look.wn, dates: lrEsc(weekDates), emoji: look.emoji,
+      body: how + secs + '\n  <div style="flex-shrink:0;font-size:9.5px;color:' + LR3_LOOKS[look.k].map["--muted"] + ';line-height:1.45;">From the reading ladder on the Notebook tab (the Ladders card): the level, the days and write-first are set there. Next week picks up right after these passages.</div>\n' });
+  }
+  // After an older notebook is built: its CSS, its parent page (after its other parent pages), the place to save.
+  function lr3Finish(out, w, weekDates) {
+    var css = lr3Css(w.look.k), par = lr3Parent(w.look, weekDates, w), b = out.parent.lastIndexOf("</body>");
+    out.student = lr3AddCss(out.student, css);
+    out.parent = lr3AddCss(out.parent.slice(0, b) + "\n\n" + par + "\n" + out.parent.slice(b), css);
+    if (w.cursor) out.readingCursor = w.cursor;
+    return out;
+  }
+  function lr3AnyWf(w) { return !!(w && w.pages.some(function (pg) { return pg.wf; })); }
+  // Which built notebooks print the reading ladder besides the 1st-grade one (nbLadReadPages asks).
+  function lr3Prints(g) { return !!(g && (g.build === generateEllis || g.build === generateLincoln)); }
+  // NBLADREAD3_END
+
+  // LR_WFMARK_START — ✍ "written first" on the 1st-grade Teaching Companion's Read and Answer answers (her answer 2026-11-25 to
+  // "mark 'written first' questions on the Teaching Companion?": "Yes, mark them" — so Mom remembers to look at what was written).
+  // The mark goes after the right letter of each question that printed with writing lines this week: its page is a write-first
+  // page (pg.wf — set by lr3Flags from the reading ladder's "wf": one | both; only levels g3 and up) AND the question carries the
+  // passage file's writeFirst flag. Same words and look as the 4th- and 6th-grade parent page (lr3Parent's .lr-kwf), styled
+  // inline so the child's notebook (which shares this notebook's CSS) is byte for byte what it was. No write-first page → "".
+  function lrWfMark(pg, q) {
+    return (pg && pg.wf && lr3Flagged(q)) ? ' <span style="font-size:8.5px;font-weight:700;color:var(--lu-mid);">✍ written first</span>' : "";
+  }
+  // LR_WFMARK_END
 
   function generateLucy(ctx) {
     ctx = ctx || {};
@@ -7672,6 +8445,8 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     var math = luMathWeek(ctx, wn, days.length);   // LU_MATH: the week's facts from the Math Facts cards, or null → the old subtraction block
     if (math) focus = [focus[0], math.focus];   // LU_MATH: the focus card describes the deck
     var lread = lrWeek(ctx, days);   // NBLADREAD: this week's Read and answer pages from the reading ladder, or null → nothing new prints
+    if (lread) lr3Flags(ctx, lread, { k: "lu", wn: wn, dates: dates });   // NBLADREAD3: write-first days (levels g3 and up)
+    var lnum = lntWeek(ctx, days);   // NBLADNUM: this week's Number thinking questions from the number ladder (one per school day in days), or null → nothing new prints
     var prevStats = ctx.prevStats || {};   // dashes until the shared history wiring
     var category = LUCY_DATA.category_order[((wn - 1) % LUCY_DATA.category_order.length + LUCY_DATA.category_order.length) % LUCY_DATA.category_order.length];
     var curMonth = days.length ? monthFromDate(dates[days[0]] || "") : "";
@@ -7690,7 +8465,7 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
       var subPrbs = subtraction[i] || [];
       var badge = LUCY_DATA.day_badges[day] || "🦄 Great Work!";
       parts.push(nbTag(ctx, luPageDaily(wn, day, dateStr, tasks, blend, subPrbs, badge, year,
-        xpStrip(pagesForDay(ctx, "lucy", day), "#f472b6", "#fdf2f8", "#be185d"), words ? words.days[i] : null, math ? math.days[i] : null), day, "Daily page"));   // LU_MATH
+        xpStrip(pagesForDay(ctx, "lucy", day), "{{lu:bbPink}}", "{{lu:ppale}}", "{{lu:pink}}"), words ? words.days[i] : null, math ? math.days[i] : null), day, "Daily page"));   // LU_MATH
       if (day === "monday") parts.push(nbTag(ctx, luPageBb1(wn, ctx.dotdot || null), day, "Brain break"));
       else if (day === "tuesday") parts.push(nbTag(ctx, luPageBb2Coloring(wn, ctx.coloring || null, category), day, "Brain break"));
       else if (day === "wednesday") parts.push(nbTag(ctx, luPageBb3(wn, ctx.symmetry || null, ctx.pattern || null), day, "Brain break"));
@@ -7699,7 +8474,9 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     });
     parts.push(nbTag(ctx, luPageEndOfWeek(wn, weekDates, blends, subtraction, days, tasks, math), "last", "End of week"));   // LU_MATH
     luMyWordsPages(ctx, words, wn).forEach(function (p) { parts.push(nbTagXp(ctx, p, "myWords", "My Words")); });   // LU_WORDS: after End of Week, so the day/back pairs don't move
-    if (lread) lread.pages.forEach(function (pg) { parts.push(nbTag(ctx, lrPage(wn, pg.day, dates[pg.day] || "", pg.x), pg.day, "Read and answer")); });   // NBLADREAD: after End of Week + My Words, so every pair stays put
+    // NBLADREAD3: a write-first day's page (pg.wf — only NBLADREAD3 sets it) goes through lr3Push: its choices on the back, a Notes pad first if needed
+    if (lread) lread.pages.forEach(function (pg) { if (pg.wf) lr3Push(ctx, parts, { pages: [pg], look: lread.look }, pg.day); else parts.push(nbTag(ctx, lrPage(wn, pg.day, dates[pg.day] || "", pg.x), pg.day, "Read and answer")); });   // NBLADREAD: after End of Week + My Words, so every pair stays put
+    if (lnum) parts.push(nbTag(ctx, nbSayTag(ctx, lntLuPage(wn, weekDates, lnum), lnum), "week", "Number thinking"));   // NBLADNUM: after Read and answer, before the paper dolls · 🔊 NBLADTAB_SAY: the tablet copy's spoken words
 
     // Paper dolls — doll figure (always) + this week's outfit, each on its OWN sheet with a blank
     // back so Lucy can cut them out without losing anything on the reverse. Goes last in the book.
@@ -7712,13 +8489,21 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
 
     var luCss = (phono ? LU_PHONO_CSS : "") + (words ? LU_WORDS_CSS : "") + (math ? LU_MATH_CSS : "");   // LU_WORDS · LU_MATH
     if (lread) luCss += LR_CSS;   // NBLADREAD
+    if (lr3AnyWf(lread)) luCss += lr3Css("lu");   // NBLADREAD3: the writing lines + the back page
+    if (lnum) luCss += LNT_CSS_LU;   // NBLADNUM
     var student = luShell(parts.join("\n"), "Lucy's Notebook — Week " + wn, luCss);
     var companion = luPageTeachingCompanion(wn, weekDates, days, tasks, blends, subtraction, ctx.teachNotes || "", words, math);   // LU_MATH
     if (lread) companion += "\n" + lrCompanion(wn, weekDates, lread);   // NBLADREAD: the answers + why lines, on a Companion page of their own
+    if (lnum) companion += "\n" + lntLuCompanion(wn, weekDates, lnum);   // NBLADNUM: the answers + rules, on a Companion page of their own
     var parent = luShell(companion, "Lucy's Parent Companion — Week " + wn, luCss);
     var out = { student: student, parent: parent };
+    // LU_LOOKA_START — the look's colours go in last (nothing saved, or a key this notebook doesn't offer = its own look)
+    var luP = luLookPalette(luLookKey(ctx));
+    out.student = luPaint(out.student, luP); out.parent = luPaint(out.parent, luP);
+    // LU_LOOKA_END
     if (words) out.wordCursor = words.cursor;   // LU_WORDS: the app saves it (notebookSettings/<kid>/wordCursor) so next week continues
     if (lread && lread.cursor) out.readingCursor = lread.cursor;   // NBLADREAD: the app saves it (…/ladders/reading/cur) after a print
+    if (lnum && lnum.cursor) out.numberLadderCursor = lnum.cursor;   // NBLADNUM: the app saves it (the number ladder's cur) after a print
     return out;
   }
 
@@ -7756,6 +8541,16 @@ ${luFooter("Howe Academy · Teaching Companion · Not for Lucy", "Week " + weekN
     julian: { label: "Julian (Pre-K 🦕)", build: generateJulian, prek: { native: "dino", theme: JU_THEME, level: JU_LEVEL, ownPlanner: true } },   // his planner card is the app's (juPlanPreview)
     caleb: { label: "Caleb (K 🚜)", build: generateCaleb, prek: { native: "construction", theme: CB_THEME, level: CB_LEVEL } }   // DeWalt family (CALEB block); the app lists only kids on the family's roster
   };
+  // LU_LOOKA_START — the 1st-grade notebook offers its colour sets on the look card (the one home for a look); lookOf says
+  // which is on, lookPalette gives its colours (the Units tab's unitPageTheme).
+  Object.keys(GENERATORS).forEach(function (k) {
+    var g = GENERATORS[k];
+    if (g.build !== generateLucy) return;
+    g.looks = LU_LOOKS.map(function (l) { return { key: l.key, label: l.label }; });
+    g.lookOf = luLookKey;
+    g.lookPalette = function (opt) { return luLookPalette(luLookKey(opt)); };
+  });
+  // LU_LOOKA_END
 
   // ── ½" prong/binding margin (Notebook tab toggle → notebookSettings/bindingMargin) ──
   // Three-prong folders need a clear strip on the binding edge. Re-padding every theme
