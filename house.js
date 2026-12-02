@@ -10,6 +10,79 @@
 //     index.html — HH_ROTATE, HH_PROJECTS' view (HH_PROJSWEEP, HH_PROJVIEW), HH_ONCEPILE's view (HH_ONCEVIEW), HH_EDITOR,
 //     HH_ROOMPAGE and HH_CARD — each with its marker left where it stood. So the file now loads the first time the Household page
 //     opens: renderHousehold is the door (HOUSESLIM in index.html). HOUSEENG reads none of it (step 4 moves HOUSEENG to the page).
+// TRIPTRAV_START — 🧳 What travels? (trip planner slice 7, DESIGN_trip_planner_2026-11-30 §3.8: "Each list row gets a 🧳 switch:
+//   travels · home only · trip only"; first guess "health rows (teeth, get dressed, medicine) travel", for her to fix on one sheet per
+//   kid). Opened from the break form when the trip pick is up (index.html TRIPMODE: tripFormHTML). Mom only. Each kid's own rows from the
+//   household table (household/jobs, Take over on), each with a three-way switch. The guess is SHOWN, never saved: a row with no trav
+//   shows "guess" on the side the guess picks (health → travels, everything else → home only); a row with no trav IS home only to the
+//   rules until she taps. A tap writes that one row: household/jobs/<id>/trav = true | "only" | removed (home only). "Keep the guesses"
+//   writes trav:true on that kid's guessed-travels rows, one multi-path update of those paths only. ＋ Trip-only row goes through the
+//   app's one add-a-row path (hhAddSave: one new household/jobs/<id> record) with trav "only". Every write: db && !_dryRun() (_hhWrite).
+//   A family on the old lists (Take over off) sees the rows and is told the switch needs the household table.
+//   Mom and Dad too (her answer 2026-11-30 "yes if those todo list apply to the trip like brush teeth", slice 7b): their own rows in the
+//   table (who mom|dad, as hhDerivePerson lists them), Travels / Home only — no Trip only, because a grown-up's own list (mcDueToday /
+//   ddDueToday) never reads trav, so a trip-only row would show at home too. Their travelling rows show on their trip screen (tripface.js).
+let tripTravKid="";
+function _ttAd(k){ return k==="mom"||k==="dad"; }
+function _ttK(){ return ((typeof SL_KIDS!=="undefined")?SL_KIDS:ROSTER).concat(["mom","dad"]); }
+function _ttOk(){ return typeof momHere!=="function"||momHere(); }
+function _ttRows(kid){ const J=hhJobs(), A=_ttAd(kid); return Object.keys(J).filter(function(id){ const j=J[id]; return (A?j.who===kid&&hhLevelOut(j):_hhIsKidJob(j)&&j.who===kid&&SL_SLOTS.indexOf(j.slot)>=0)&&j.status!=="retired"&&!j.hold; })
+  .sort(function(a,b){ const x=J[a], y=J[b]; return (SL_SLOTS.indexOf(x.slot)-SL_SLOTS.indexOf(y.slot))||((x.order||0)-(y.order||0))||(a<b?-1:1); }); }
+// what the row is now: "both" (trav true) · "only" · "home"; and, with no trav saved, what the guess would be
+function _ttNow(j){ return j.trav===true?"both":j.trav==="only"?"only":"home"; }
+function _ttGuess(j){ return j.area==="health"?"both":"home"; }
+function tripTravOpen(kid){ if(!_ttOk()) return; const K=_ttK(); tripTravKid=K.indexOf(kid)>=0?kid:(K.indexOf(tripTravKid)>=0?tripTravKid:K[0]); tripTravRender(); }
+function tripTravClose(){ tripTravKid=""; const o=document.getElementById("trip-trav-ov"); if(o) o.remove(); }
+function tripTravRender(){
+  if(!tripTravKid||!_ttOk()) return; let o=document.getElementById("trip-trav-ov");
+  if(!o){ o=document.createElement("div"); o.id="trip-trav-ov"; o.style.cssText="position:fixed;inset:0;z-index:8500;background:rgba(15,23,42,.45);display:flex;align-items:flex-start;justify-content:center;padding:24px 12px;overflow:auto"; o.onclick=function(e){ if(e.target===o) tripTravClose(); }; document.body.appendChild(o); }
+  const K=_ttK(), A=_ttAd(tripTravKid), J=hhJobs(), on=typeof hhTakeoverOn==="function"&&hhTakeoverOn(), ids=on?_ttRows(tripTravKid):[];
+  const nm=function(k){ return _ttAd(k)?hhWhoName(k):(typeof SL_KLBL!=="undefined"&&SL_KLBL[k])||cap(k); };
+  const btn=function(id,v,lbl,cur,g){ const sel=cur===v, gs=!sel&&g===v; return '<button onclick="tripTravSet(\''+id+'\',\''+v+'\')" style="padding:5px 8px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;'
+    +(sel?'background:#2B7A78;color:#fff;border:1.5px solid #2B7A78':gs?'background:#fff;color:#2B7A78;border:1.5px dashed #2B7A78':'background:#fff;color:#374151;border:1.5px solid #d1d5db')+'">'+lbl+(gs?' · guess':'')+'</button>'; };
+  let h='<div style="background:var(--bg,#fff);border-radius:16px;max-width:560px;width:100%;padding:12px;box-shadow:0 20px 50px rgba(0,0,0,.25)">'
+    +'<div style="display:flex;align-items:center;gap:8px;padding:2px 4px 8px"><div style="font-size:18px;font-weight:800;flex:1">\u{1F9F3} What travels?</div><button onclick="tripTravClose()" style="border:none;background:none;font-size:20px;cursor:pointer">✕</button></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap;padding:0 4px 8px">'+K.map(function(k){ return '<button onclick="tripTravOpen(\''+k+'\')" style="padding:6px 10px;border-radius:999px;font-weight:800;cursor:pointer;font-family:inherit;border:1.5px solid #2B7A78;'+(k===tripTravKid?'background:#2B7A78;color:#fff':'background:#fff;color:#2B7A78')+'">'+esc(nm(k))+'</button>'; }).join("")+'</div>'
+    +'<div style="font-size:12px;color:var(--muted,#6b7280);padding:0 4px 8px">Away, a list shows only the rows that travel. A dashed button is the app’s guess — nothing is saved until you tap.</div>';
+  if(!on) h+='<div style="padding:10px 4px;font-weight:700">This switch works on the Household table. Turn on “Take over” on the Household page first.</div>';
+  else if(!ids.length) h+='<div style="padding:10px 4px;color:var(--muted,#6b7280)">No rows on '+esc(nm(tripTravKid))+'’s lists.</div>';
+  if(on&&A) h+='<div style="font-size:12px;color:var(--muted,#6b7280);padding:0 4px 8px">A row that travels shows on the trip screen. Something just for the trip? Add it as a to-do.</div>';
+  let slot=null, guessed=0;
+  ids.forEach(function(id){ const j=J[id], cur=_ttNow(j), g=(j.trav===undefined||j.trav===null)?_ttGuess(j):""; if(g==="both") guessed++;
+    if(j.slot!==slot){ slot=j.slot; h+='<div style="font-size:12px;font-weight:800;color:#2B7A78;padding:8px 4px 2px">'+esc(A?((MC_SLOTS[slot]||{}).nm||"Ongoing"):(SL_SLBL[slot]||slot))+'</div>'; }
+    h+='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 4px;border-top:1px solid #f1f5f9"><div style="flex:1;min-width:140px;font-weight:600">'+esc((j.emoji?j.emoji+" ":"")+(j.label||""))+'</div>'
+      +btn(id,"both","Travels",g?"":cur,g)+btn(id,"home","Home only",g?"":cur,g)+(A?'':btn(id,"only","Trip only",cur,""))+'</div>'; });
+  if(on&&guessed) h+='<div style="padding:8px 4px"><button onclick="tripTravKeep()" style="padding:8px 12px;border-radius:10px;border:none;background:#2B7A78;color:#fff;font-weight:800;cursor:pointer;font-family:inherit">✓ Keep the guesses ('+guessed+' travel)</button></div>';
+  if(on&&!A) h+='<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:10px 4px 4px;border-top:1px solid #e5e7eb"><input id="trip-trav-new" placeholder="New trip-only row, e.g. Sunscreen" style="flex:1;min-width:160px;padding:7px 9px;border-radius:8px;border:1.5px solid #d1d5db;font-family:inherit">'
+    +'<select id="trip-trav-slot" style="padding:7px;border-radius:8px;border:1.5px solid #d1d5db">'+SL_SLOTS.map(function(s){ return '<option value="'+s+'">'+esc(SL_SLBL[s]||s)+'</option>'; }).join("")+'</select>'
+    +'<button onclick="tripTravAdd()" style="padding:7px 10px;border-radius:8px;border:none;background:#2B7A78;color:#fff;font-weight:800;cursor:pointer;font-family:inherit">＋ Trip-only row</button></div>';
+  o.innerHTML=h+'</div>';
+}
+// One tap = one row: household/jobs/<id>/trav. v: "both" → true · "only" → "only" · "home" → removed (missing = home only).
+function tripTravSet(id,v){
+  if(!_ttOk()) return false; const j=hhJobs()[id]; if(!j||!(_hhIsKidJob(j)||(_ttAd(j.who)&&v!=="only"))||["both","only","home"].indexOf(v)<0) return false;
+  const val=v==="both"?true:v==="only"?"only":null; if(val===null) delete j.trav; else j.trav=val;
+  householdOnValue(householdData); if(_hhWrite()) db.ref("household/jobs/"+id+"/trav").set(val);
+  tripTravRender(); return true;
+}
+// The guesses for this kid, kept: trav:true on each guessed-travels row with no trav yet (one update, those paths only).
+function tripTravKeep(){
+  if(!_ttOk()||!tripTravKid) return 0; const J=hhJobs(), upd={};
+  _ttRows(tripTravKid).forEach(function(id){ const j=J[id]; if((j.trav===undefined||j.trav===null)&&_ttGuess(j)==="both"){ j.trav=true; upd["household/jobs/"+id+"/trav"]=true; } });
+  const n=Object.keys(upd).length; if(n){ householdOnValue(householdData); if(_hhWrite()) db.ref().update(upd); }
+  tripTravRender(); return n;
+}
+// ＋ Trip-only row: the Household tab's own add (hhAddSave) with trav "only" for this kid, a daily on the picked list, 0 ⭐.
+function tripTravAdd(label,slot){
+  if(!_ttOk()||!tripTravKid||_ttAd(tripTravKid)||typeof hhAddSave!=="function") return null;
+  const el=document.getElementById("trip-trav-new"), se=document.getElementById("trip-trav-slot");
+  label=String(label!=null?label:(el&&el.value)||"").trim(); slot=slot||(se&&se.value)||"morning"; if(!label||SL_SLOTS.indexOf(slot)<0) return null;
+  const keep=Object.assign({},hhAdd); let id=null;
+  try{ Object.assign(hhAdd,{label:label,emoji:"",pts:"",who:tripTravKid,slot:slot,cad:"daily",kind:"chore",area:"health",can:{},room:"any",level:0,trav:"only"}); id=hhAddSave(); }
+  finally{ Object.keys(hhAdd).forEach(function(k){ delete hhAdd[k]; }); Object.assign(hhAdd,keep,{label:"",emoji:"",pts:"",area:"",can:{}}); delete hhAdd.trav; }
+  tripTravRender(); return id;
+}
+// TRIPTRAV_END
 // HH_ROTATE_START — 🔁 rotations on the Household tab (her "go" 2026-10-11, after "the rotation [isn't there]"). The rotation
 // itself is the old one, untouched: steps in the same slot sharing a rot tag, one per kid, take turns (rtApplyRot); a kid's
 // free:true step is a placeholder turn; config/rotationPeriod/<tag> is the cycle. This block only makes and edits those rows
@@ -390,7 +463,7 @@ function hhRmEditHTML(){
   return h+'</div>';
 }
 function hhRoomsPageHTML(){ if(!_hfD) return hfDraw(hhRoomsPageHTML);   // HOUSEFAST: one draw, one memo
-  const J=hhJobs(); if(!Object.keys(J).length) return '<div style="background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(43,122,120,0.10);padding:10px 12px;font-size:12px;color:var(--muted)">Bring in every chore on 📋 Review first.</div>';
+  const J=hhJobs(); if(!Object.keys(J).length) return '<div style="background:#fff;border-radius:12px;box-shadow:0 2px 10px rgba(43,122,120,0.10);padding:10px 12px;font-size:12px;color:var(--muted)">'+(typeof hhFirstNote==="function"?hhFirstNote('Bring in every chore on 📋 Review first.'):'Bring in every chore on 📋 Review first.')+'</div>';   // 🧹 HHDEADENDS D1
   const mom=(typeof momHere!=="function")||momHere(), G=hhRoomGroups(), L=hhRoomList(), gids=G.map(function(g){ return g[0]; }), byRoom=hhRoomChores();
   if(hhRmSel&&hhRmSel!=="__none"&&!L.some(function(r){ return r[0]===hhRmSel; })) hhRmSel="";
   if(hhRmSel==="__none"&&!byRoom.__none.length) hhRmSel="";
@@ -466,7 +539,7 @@ function hcCtl(id,f,t){
     case "emoji": return '<input class="ce-sheet-input"'+(add?' id="hh-add-emoji" onchange="hhAddField(\'emoji\',this)"':' onchange="hhEditField('+q+',\'emoji\',this)"')+' value="'+esc(j.emoji||'')+'" placeholder="🧽" style="flex:none;width:48px;text-align:center">';
     case "emojis": return '<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:6px">'+HH_EMOJI.map(function(e){ return '<button onclick="'+E("emoji","'"+e+"'")+'" style="width:30px;height:28px;border-radius:7px;border:1.5px solid '+(e===j.emoji?'#2B7A78':'#e5e7eb')+';background:'+(e===j.emoji?'#e6f4f3':'#fff')+';font-size:16px;padding:0;cursor:pointer">'+e+'</button>'; }).join('')+'</div>';
     case "pts": if(add?!(kid||j.who==="grab"):!(kid||j.who==="grab")) return ""; return add?'<input type="number" class="ce-sheet-input" id="hh-add-pts" value="'+esc(j.pts)+'" placeholder="⭐" min="0" onchange="hhAddField(\'pts\',this)" style="flex:none;width:64px">':_hcIn("hhEditField("+q+",'pts',this)",j.pts||0,"number","64px",' min="0" max="500" title="stars"');
-    case "room": { const cur=add?j.room:hhRoomOf(j); return t?sel(rooms,cur,"room"):chips(rooms,cur,"room"); }
+    case "room": { const cur=add?j.room:hhRoomOf(j); return t?sel(rooms,cur,"room"):chips(rooms,cur,"room")+(typeof hsRoomHint==="function"?hsRoomHint():""); }
     case "area": { const o=Object.keys(HH_AREAS).map(function(k){ return [k,HH_AREAS[k][0]+" "+HH_AREAS[k][1]]; }); return add?chips([["","Guess ("+HH_AREAS[hhGuessArea(j.label,j.slot,"")][1]+")"]].concat(o),j.area,"area"):chips(o,j.area||"cleaning","area"); }
     case "level": { if(add) return chips([[0,"Now (Level "+hhLevelCurFor(j.who)+")"],[1,"Level 1"],[2,"Level 2"],[3,"Level 3"]],j.level,"level"); const o=[[1,"Level 1"],[2,"Level 2"],[3,"Level 3"]]; return t?sel(o,hhLevelOf(j),"level"):chips(o,hhLevelOf(j),"level"); }
     case "slot": { const o=hcSlots(j); if(!o.length) return ""; const cur=j.slot||""; return t?sel(o,cur,"slot"):chips(o,cur,"slot"); }
@@ -670,7 +743,7 @@ function hpSettingsHTML(who){
     SL_SLOTS.concat(["day"]).forEach(function(sl){ const v=rtBonusFor(sl,who);
       h+='<div style="display:flex;align-items:center;gap:8px;padding:4px 12px;font-size:12.5px"><span style="flex:1">'+(sl==="day"?'🏆 Whole-day bonus':'🏁 Whole-list bonus · '+esc((typeof SL_SLBL!=="undefined"&&SL_SLBL[sl])||sl))+'</span>'+(mom?'<input type="number" min="0" value="'+v+'" onchange="hpBonusSet(\''+sl+'\',\''+who+'\',this.value)" style="'+inp+'">':'<b>'+v+'</b>')+' ⭐</div>'; });
   }
-  h+='<div style="padding:6px 12px 9px;font-size:10.5px;color:var(--muted);border-top:1px solid #f3f4f6">To change the order of '+esc(hhWhoName(who))+'’s rows, use ⭐ Chores &amp; Stars ▸ Lists for now.</div>';
+  if(typeof areaOn!=="function"||areaOn("chores")) h+='<div style="padding:6px 12px 9px;font-size:10.5px;color:var(--muted);border-top:1px solid #f3f4f6">To change the order of '+esc(hhWhoName(who))+'’s rows, use ⭐ Chores &amp; Stars ▸ Lists for now.</div>';   // 🧹 HHDEADENDS D3 ("Yes, fix them" 2026-11-30): Chores & Stars off — no pointer to a page she doesn't have
   return h+'</div>';
 }
 // The whole-list / whole-day bonus through its own setter (rtBonusSet, Chores & Stars). That setter writes whenever the database is
@@ -1914,7 +1987,7 @@ function lgHTML(){
     +'<span style="display:inline-flex;gap:5px">'+chip(!lgWeek&&lgOff===0,'Today',"lgGo('',0,0)")+chip(!lgWeek&&lgOff===-1,'Yesterday',"lgGo('',-1,0)")+chip(lgWeek,'This week',"lgGo('',"+(lgWeek?lgOff:0)+",1)")+'</span></div>';
   if(lgHelloOpen()) h+='<div style="position:relative;margin:8px 0 4px;padding:10px 34px 10px 12px;background:#fffbeb;border:1.5px solid #fde68a;border-radius:12px;font-size:12.5px;line-height:1.5;color:#44403c">'
     +'<button onclick="lgHelloClose()" title="Close for good" style="position:absolute;top:6px;right:6px;border:none;background:none;font-size:14px;cursor:pointer;color:#78716c">✕</button>'
-    +'<b>📒 This is everything on '+esc(cap(kid))+'\'s lists '+(lgWeek?'this week':lgOff===0?'today':'that day')+'.</b><br>✅ done · ○ not done yet · ⏳ still on the list from an earlier day (it pays a little less each day) · ✖ gone from the list (not done in time).<br>'
+    +'<b>📒 This is everything on '+esc(cap(kid))+'\'s lists '+(lgWeek?'this week':lgOff===0?'today':'that day')+'.</b><br>✅ done · ○ not done yet · ⏳ still on the list from an earlier day'+((typeof starsOff==="function"&&starsOff())?'':' (it pays a little less each day)')/* STARSOFF: her yes 2026-12-01 — not true while the star rules are off */+' · ✖ gone from the list (not done in time).<br>'
     +'The line on top adds up the stars.'+((typeof hcGoMom==="function"&&hcGoMom())?' To change how a chore works, tap its name.':'')+(typeof lgRulesHello==="function"?lgRulesHello():'')+'</div>';
   h+=lgWeek?lgWeekHTML(kid):lgDayHTML(kid,lgOff);
   if(typeof lgDadTip==="function") h+=lgDadTip();   // DADGATE: a locked Dad's one line
@@ -2083,26 +2156,26 @@ function lgRWrite(rel,v){
 function lgRKid(kid){ return SL_KIDS.indexOf(kid)>=0; }
 function lgRuleFall(kid){ if(!lgRulesOk()||!lgRKid(kid)) return false; return lgRWrite("fall/"+kid,lgRBy(lgRFallOn(kid)?{on:false}:{from:lgRToday()})); }
 function lgRuleTake(kid){ if(!lgRulesOk()||!lgRKid(kid)) return false; return lgRWrite("take/"+kid,lgRTakeOn(kid)?false:lgRBy({from:lgRToday()})); }   // LEDGERDROP (C3): On again starts clean — a turn due before today costs nothing (an object, so Dad's carries by:"dad")
-function lgRulePause(){ if(!lgRulesOk()) return false; return lgRWrite("pause",lgRBy(lgRPaused()?{from:lgRToday()}:{on:true})); }
+function lgRulePause(){ if(!lgRulesOk()) return false; if((typeof starsOff==="function"&&starsOff())){ const t=lgRToday(); return lgRWrite("pause",lgRBy({from:t})); }   /* STARSOFF: "turn them on" = the resume */ return lgRWrite("pause",lgRBy(lgRPaused()?{from:lgRToday()}:{on:true})); }
 function lgRulesToggle(){ if(!lgRulesOk()) return; lgRulesOpen=!lgRulesOpen; lgDraw(); }
 // ── drawing ──
 function lgRSw(on,js,lab){ return '<button onclick="'+js+'" role="switch" aria-checked="'+on+'" aria-label="'+esc(lab)+'" style="display:inline-flex;align-items:center;gap:6px;border:none;background:none;padding:2px 0;cursor:pointer;font-size:12px;font-weight:800;color:'+(on?'#166534':'#6b7280')+'">'
   +'<span style="width:34px;height:20px;border-radius:10px;background:'+(on?'#16a34a':'#cbd5e1')+';position:relative;flex-shrink:0"><span style="position:absolute;top:2px;left:'+(on?16:2)+'px;width:16px;height:16px;border-radius:50%;background:#fff"></span></span>'+(on?'On':'Off')+'</button>'; }
 function lgRLine(t,where,js){ const m=lgRulesMom(); return '<div'+(m?' onclick="'+js+'" style="cursor:pointer;padding:4px 0"':' style="padding:4px 0"')+'><b>'+esc(t)+(m?' ›':'')+'</b><span style="display:block;color:#6b7280;font-size:11px">'+esc(where)+'</span></div>'; }
 function lgRulesHTML(){
-  const P=lgRPaused(), pen=(typeof spPenalty==="function")?spPenalty():{on:false}, cv=((typeof ROSTER!=="undefined"&&ROSTER)||SL_KIDS).filter(function(k){ return typeof choreVerifyOn==="function"&&choreVerifyOn(k); }).map(lgName);
+  const P=lgRPaused(), O=(typeof starsOff==="function"&&starsOff()), pen=(typeof spPenalty==="function")?spPenalty():{on:false}, cv=((typeof ROSTER!=="undefined"&&ROSTER)||SL_KIDS).filter(function(k){ return typeof choreVerifyOn==="function"&&choreVerifyOn(k); }).map(lgName);
   const sub='color:#6b7280;font-size:11.5px', sep='border-top:1px solid #e2e8f0;padding:7px 0';
   let h='<div id="lg-rules" style="margin:0 0 10px;padding:10px 12px;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:12px;font-size:12.5px;color:#1f2937">'
     +'<div style="display:flex;align-items:center;gap:8px"><b style="font-size:14px;flex:1">⚙ Star rules</b><button onclick="lgRulesToggle()" style="border:1.5px solid var(--border);background:#fff;border-radius:8px;padding:2px 10px;font-size:12px;font-weight:700;cursor:pointer">Done</button></div>'
     +'<div style="'+sub+';margin:2px 0 8px">A change counts from now on. Stars already paid or taken stay as they are.</div>'
-    +'<div style="display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;'+sep+'"><span style="flex:1 1 200px"><b>⏸ Pause for everyone</b><span style="display:block;'+sub+'">On: no stars fall and none are taken, for every kid.</span></span>'+lgRSw(P,"lgRulePause()","Pause for everyone")+'</div>'
+    +'<div style="display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;'+sep+'"><span style="flex:1 1 200px">'+(O?'<b>⭐ Star rules are off for your family</b><span style="display:block;'+sub+'">Turn them on: from today, late chores pay a little less and missed ones can cost stars.</span>':'<b>⏸ Pause for everyone</b><span style="display:block;'+sub+'">On: no stars fall and none are taken, for every kid.</span>')+'</span>'+lgRSw(P,"lgRulePause()",O?"Star rules":"Pause for everyone")+'</div>'   /* STARSOFF */
     +'<div style="'+sep+(P?';opacity:.55':'')+'">';
   SL_KIDS.forEach(function(k){ h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;padding:4px 0"><b style="flex:0 0 72px;color:'+(SL_KCOL[k]||'#111827')+'">'+esc(lgName(k))+'</b>'
-    +'<span style="display:inline-flex;align-items:center;gap:6px">Stars fall when late '+lgRSw(lgRFallOn(k),"lgRuleFall('"+k+"')","Stars fall when late for "+lgName(k))+'</span>'
+    +'<span style="display:inline-flex;align-items:center;gap:6px'+(O?';opacity:.55':'')+'">Stars fall when late '+lgRSw(lgRFallOn(k),"lgRuleFall('"+k+"')","Stars fall when late for "+lgName(k))+'</span>'
     +'<span style="display:inline-flex;align-items:center;gap:6px">Take stars away '+lgRSw(lgRTakeOn(k),"lgRuleTake('"+k+"')","Take stars away for "+lgName(k))+'</span></div>'; });
   if(P) h+='<div style="font-size:11.5px;font-weight:700;color:#92400e;padding-top:2px">Paused: these count again when you turn ⏸ off.</div>';
   h+='<div style="'+sub+';margin-top:4px"><b>Stars fall when late:</b> a chore done after its day pays a little less each day. Off: it pays its full stars.<br>'
-    +'<b>Take stars away:</b> the 🔎 Spot check\'s extra stars, the Click-off Log\'s ⚠️, 🧾 Today\'s check-offs\' −100 and ↩ Send back\'s 🚩 Wasn\'t done. Off: they take nothing from that kid.</div></div>'+(typeof lgZeroSet==="function"?lgZeroSet(sep,sub):'')
+    +'<b>Take stars away:</b> the 🔎 Spot check\'s extra stars, the Click-off Log\'s ⚠️, 🧾 Today\'s check-offs\' −100 and ↩ Send back\'s 🚩 Wasn\'t done. Off: they take nothing from that kid.</div></div>'+(O?'<div style="opacity:.55">':'')+(typeof lgZeroSet==="function"?lgZeroSet(sep,sub):'')+(O?'</div>':'')
     +'<div style="'+sep+'">'+lgRLine("Penalty: "+(pen.on?pen.pts+" ⭐":"off"),"Changed on the 🔎 Spot check card's ⚙ (its ✗ Not done). The Click-off Log's ⚠️, 🧾 and ↩ Send back's 🚩 Wasn't done use it too.","lgRulesGoSpot()")
     +lgRLine("Mom checks before pay: "+(cv.length?"on for "+cv.join(", "):"off"),"Changed in Chores & Stars ▸ Points.","lgRulesGoPoints()")+'</div>';
   return h+'</div>'; }
@@ -2448,7 +2521,7 @@ function lgZeroOf(kid,D,slot,st){ const k=st&&rtDailyRow(st,1)?"zero_"+rtZeroKey
 function lgZeroRow(r,slot,kid,D,i,st){
   const x=lgZeroOf(kid,D,slot,st); if(!x) return; const z=x.z, js="('"+kid+"','"+D.wk+"','"+D.dn+"','"+slot+"',"+i+")";
   r.note=(r.note?r.note+" · ":"")+(z.n?"−1 ⭐ "+(D.k===0?"this":"that")+" morning: ":"")+"not done "+z.run+" days in a row";
-  if(!z.n){ r.note+=" · nothing taken ("+(z.why==="pause"?"⏸ paused":"Take stars away was off")+")"; return; }
+  if(!z.n){ r.note+=" · nothing taken ("+(z.why==="away"?"a day off":z.why==="pause"?"⏸ paused":"Take stars away was off")+")"; return; }   // TRIPMODE: starTakeAt says "away" before a trip's clean start
   if(z.gb){ if(z.gb.x) r.note+=", given back"; else r.gbH='<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span style="font-size:11.5px;font-weight:800;color:#b45309">⭐ '+(z.gb.by==="dad"?"Dad":"Mom")+' gave back +1 ⭐</span>'+(lgDropOk()?'<button onclick="lgZeroUndo'+js+'" style="border:1.5px solid var(--border);background:#fff;color:#374151;border-radius:8px;padding:2px 9px;font-size:11.5px;font-weight:700;cursor:pointer">Undo</button>':'')+'</span>'; return; }
   if(!x.line){ r.note+=", not in the Star Bank now"; return; }
   r.tk=1; if(lgDropOk()) r.gbH='<button onclick="lgZeroGive'+js+'" title="Put back the 1 ⭐ taken this morning. It still counts as not done." style="border:1.5px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:8px;padding:2px 9px;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap">⭐ Give stars back</button>'; }
@@ -2561,5 +2634,503 @@ function hpGrabChip(iso,id){ const r=(typeof hdLive==="function")?hdLive(iso):nu
 function hdAsking(iso){ const r=hdLive(iso); if(!r||!hdMom()) return false; const s=hdSig(); return !!(r.built&&r.built.sig&&r.built.sig!==s&&r.keep!==s); }
 function hdKeep(iso){ if(!hdMom()) return; const r=hdLive(iso); if(!r) return; r.keep=hdSig(); if(_hdWrite()) db.ref("houseDay/"+iso+"/keep").set(r.keep); if(typeof renderAll==="function") renderAll(); }
 // HOUSESWITCH_END
+// NFHOME_START — 🏡 the walkthrough's home step: floors, rooms, who sleeps where (slice 7 of DESIGN_new_family_walkthrough_2026-11-24,
+// Part 3.1 screens 1–5 and 3.4; her ask 2026-11-24: "do they have upstairs? Do they have a downstairs? How many rooms are upstairs?
+// How many rooms are downstairs? All the things that we did to create mine"; "finish off everything that needs to be done" 2026-11-30).
+// ONE door, at the top of the Household page, Mom only, for a family that is not Howe and whose rooms are its own (hhRoomsOwn, NFROOMS
+// in index.html) — never Howe, never a family already set up on the built-in rooms. Screens: Start → Floors → How many rooms → the
+// rooms of each floor → Bedrooms → "Your home is set up — chores come next" (slices 8–10 build the chores, people, limits and Done).
+// Writes, one multi-path update per screen, all under household/ (3.4): household/meta/setup {v,step,startedAt,by} on Start;
+// household/floors/<id>; household/rooms/<id> {name,emoji,floor,order,kind} (+ people on a bedroom); household/meta/setup/count/<floor>;
+// household/meta/setup/step on every screen, so she can stop and come back on any device. Ids are fixed per room kind ("kitchen",
+// "bath", "bath2", "bed", …), so going back and saving again never doubles a floor or a room. Nothing under ?dryrun=1 (_hhWrite).
+const HS_FLOORS=[["up","An upstairs","Upstairs"],["down","A main floor (downstairs)","Downstairs"],["base","A basement","Basement"],["main","Just one floor","Main floor"]];   // id · the tick · the name it gets
+const HS_ORDER=["down","main","up","base"];   // the order the floors fold in: where you walk in first
+const HS_KINDS=[["bathroom","Bathroom"],["bedroom","Bedroom"],["kitchen","Kitchen"],["living","Living room"],["other","Other"]];
+const HS_OPTS=[["kitchen","Kitchen","kitchen","🍳"],["dining","Dining room","other","🍽"],["living","Living room","living","🛋"],["family","Family room","living","📺"],["entry","Entry / hallway","other","🚪"],
+  ["stairs","Stairs","other","🪜"],["bath","Bathroom","bathroom","🚽",1],["bed","Bedroom","bedroom","🛏",1],["playroom","Playroom","other","🧩",0,1],["school","School room","other","📚",0,1],["office","Office","other","💻"],
+  ["laundry","Laundry room","other","🧺"],["mudroom","Mudroom","other","🥾"],["garage","Garage","other","🚗"],["porch","Porch / yard","other","🌳"]];   // key · name · kind · emoji · more than one · only with kids
+let hsOpen=false, hsScr="", hsDraft=null, hsLater=false;
+function hsMom(){ return typeof momHere!=="function"||momHere(); }
+function hsOn(){ return hsMom()&&typeof hhRoomsOwn==="function"&&hhRoomsOwn()&&!((hhSetupRec()||{}).doneAt); }   // who meets it
+function hsKids(){ return (typeof ROSTER!=="undefined"&&Array.isArray(ROSTER))?ROSTER.length:0; }
+function hsOpts(){ return HS_OPTS.filter(function(o){ return !o[5]||hsKids(); }); }   // a home with no kids: no Playroom, no School room
+function hsFloorsNow(){ return hhRoomGroups().map(function(g){ return g[0]; }); }
+function hsRoomScreens(){ return hsFloorsNow().map(function(f){ return "rooms:"+f; }); }
+function hsBeds(){ return hhRoomList().filter(function(r){ const x=householdData.rooms&&householdData.rooms[r[0]]; return x&&x.kind==="bedroom"; }); }
+function hsSeq(){ return ["floors","count"].concat(hsRoomScreens(),hsBeds().length?["beds"]:[],["home"]); }
+function hsNext(scr){ const q=hsSeq(), i=q.indexOf(scr); return i<0?"floors":q[Math.min(i+1,q.length-1)]; }
+function hsPrev(scr){ const q=hsSeq(), i=q.indexOf(scr); return i<=0?"":q[i-1]; }
+function hsOptOf(id){ const m=/^([a-z]+?)(\d*)$/.exec(id||""); return (m&&HS_OPTS.some(function(o){ return o[0]===m[1]; }))?m[1]:""; }
+// one targeted multi-path update, applied here first (so the page follows at once), then to the database unless ?dryrun=1
+function _hsApply(upd){ Object.keys(upd).forEach(function(k){ const p=k.split("/").slice(1); let o=householdData; for(let i=0;i<p.length-1;i++){ if(!o[p[i]]||typeof o[p[i]]!=="object") o[p[i]]={}; o=o[p[i]]; }
+    const v=upd[k]; if(v===null) delete o[p[p.length-1]]; else o[p[p.length-1]]=(v&&typeof v==="object")?JSON.parse(JSON.stringify(v)):v; });
+  householdOnValue(householdData); if(_hhWrite()) db.ref().update(upd); return upd; }
+function hsGo(scr){ hsScr=(scr==="chores")?"home":(scr||"floors"); if(hsSeq().indexOf(hsScr)<0) hsScr="floors"; hsDraft=hsEnter(hsScr); hsOpen=true; hhRender(); }   // "chores" = the home step is done: its last screen
+function hsStart(){ if(!hsOn()) return null; const u={"household/meta/setup":{v:1,step:"floors",startedAt:Date.now(),by:(typeof HA_DEV_ID!=="undefined")?HA_DEV_ID:""}}; _hsApply(u); hsGo("floors"); return u; }
+function hsResume(){ if(!hsOn()) return; hsGo((hhSetupRec()||{}).step||"floors"); }
+function hsNotNow(){ hsLater=true; hhRender(); }
+function hsClose(){ hsOpen=false; hsDraft=null; hhRender(); }
+function hsBack(){ const p=hsPrev(hsScr); if(!p){ hsClose(); return; } hsGo(p); }
+// the draft a screen starts from: what is saved
+function hsEnter(scr){ const F=householdData.floors||{}, R=householdData.rooms||{}, S=hhSetupRec()||{};
+  if(scr==="floors"){ const d={}; HS_FLOORS.forEach(function(f){ d[f[0]]=!!F[f[0]]; }); return d; }
+  if(scr==="count"){ const d={}; hsFloorsNow().forEach(function(f){ const n=(S.count&&+S.count[f]>=0)?+S.count[f]:Object.keys(R).filter(function(id){ return R[id]&&R[id].floor===f; }).length; d[f]=n; }); return d; }
+  if(scr.indexOf("rooms:")===0){ const f=scr.slice(6); return hhRoomList().filter(function(r){ return r[2]===f&&r[0]!=="any"; }).map(function(r){ const x=R[r[0]]||{}; return {id:r[0],name:r[1],emoji:hhRoomEmoji(r[0]),kind:x.kind||"other",opt:hsOptOf(r[0])}; }); }
+  if(scr==="beds"){ const d={}; hsBeds().forEach(function(r){ d[r[0]]=Array.isArray(R[r[0]].people)?R[r[0]].people.slice():[]; }); return d; }
+  return null; }
+// Next: this screen's one update, with the step it leads to
+function hsSave(){ if(!hsOn()||!hsOpen) return null; const u={}, d=hsDraft, R=householdData.rooms||{}, F=householdData.floors||{};
+  if(hsScr==="floors"){
+    const on=HS_FLOORS.filter(function(f){ return d[f[0]]; }).map(function(f){ return f[0]; });
+    if(!on.length){ if(typeof mwToast==="function") try{ mwToast("Tick at least one"); }catch(e){} return null; }
+    const drop=Object.keys(F).filter(function(id){ return on.indexOf(id)<0; }), lost=Object.keys(R).filter(function(id){ return R[id]&&drop.indexOf(R[id].floor)>=0; });
+    if(lost.length&&typeof confirm==="function"&&!confirm("Take away "+drop.map(function(id){ return (F[id]&&F[id].name)||id; }).join(" and ")+" and its "+lost.length+" room"+(lost.length===1?"":"s")+"?\n\nChores in them stay and show under No room.")) return null;
+    on.sort(function(a,b){ return HS_ORDER.indexOf(a)-HS_ORDER.indexOf(b); }).forEach(function(id,i){ const f=HS_FLOORS.find(function(x){ return x[0]===id; });
+      if(F[id]){ if(+F[id].order!==i) u["household/floors/"+id+"/order"]=i; } else u["household/floors/"+id]={name:(id==="down"&&on.indexOf("up")<0)?"Main floor":f[2],order:i}; });
+    drop.forEach(function(id){ u["household/floors/"+id]=null; }); lost.forEach(function(id){ u["household/rooms/"+id]=null; });
+  } else if(hsScr==="count"){ Object.keys(d).forEach(function(f){ u["household/meta/setup/count/"+f]=Math.max(0,Math.min(40,+d[f]||0)); }); }
+  else if(hsScr.indexOf("rooms:")===0){ const f=hsScr.slice(6), keep={};
+    d.forEach(function(r,i){ const name=String(r.name||"").trim().slice(0,40)||"Room", emoji=String(r.emoji||"").trim().slice(0,4)||"🚪", kind=HS_KINDS.some(function(k){ return k[0]===r.kind; })?r.kind:"other"; keep[r.id]=1;
+      const x=R[r.id]; if(!x){ u["household/rooms/"+r.id]={name:name,emoji:emoji,floor:f,order:i,kind:kind}; return; }
+      [["name",name],["emoji",emoji],["floor",f],["order",i],["kind",kind]].forEach(function(p){ if(x[p[0]]!==p[1]) u["household/rooms/"+r.id+"/"+p[0]]=p[1]; }); });
+    Object.keys(R).forEach(function(id){ if(id!=="any"&&R[id]&&R[id].floor===f&&!keep[id]) u["household/rooms/"+id]=null; });
+    if(!R.any) u["household/rooms/any"]={name:"Not a room",emoji:"📦",floor:"",order:0};   // chores that belong to no room
+  } else if(hsScr==="beds"){ Object.keys(d).forEach(function(id){ const v=d[id].filter(function(w){ return HH_WHO.indexOf(w)>=0&&w!=="grab"; });
+      const was=JSON.stringify((R[id]&&R[id].people)||[]); if(JSON.stringify(v)!==was) u["household/rooms/"+id+"/people"]=v.length?v:null; }); }
+  else return null;
+  const S=hhSetupRec()||{}, nx=hsAfter(hsScr,u), st=nx==="home"?"chores":nx; if(S.step!==st) u["household/meta/setup/step"]=st;   // after the home step: chores (slice 8)
+  _hsApply(u); hsGo(nx); return u; }
+// the screen after this one, worked out with this screen's own change in it (a floor added, a first bedroom made)
+function hsAfter(scr,u){ const F=Object.assign({},householdData.floors||{}), R=Object.assign({},householdData.rooms||{});
+  Object.keys(u).forEach(function(k){ const p=k.split("/"); if(p.length!==3) return; const T=p[1]==="floors"?F:p[1]==="rooms"?R:null; if(!T) return; if(u[k]===null) delete T[p[2]]; else T[p[2]]=u[k]; });
+  const fl=Object.keys(F).filter(function(id){ return F[id]&&typeof F[id]==="object"; }).sort(function(a,b){ return ((+F[a].order||0)-(+F[b].order||0))||(a<b?-1:1); });
+  const beds=Object.keys(R).some(function(id){ return R[id]&&R[id].kind==="bedroom"; });
+  const q=["floors","count"].concat(fl.map(function(f){ return "rooms:"+f; }),beds?["beds"]:[],["home"]), i=q.indexOf(scr); return q[Math.min(i+1,q.length-1)]; }
+// taps inside a screen: the draft only (nothing written until Next)
+function hsFloorTick(id){ if(!hsDraft||hsScr!=="floors") return; const v=!hsDraft[id]; if(id==="main"&&v) HS_FLOORS.forEach(function(f){ hsDraft[f[0]]=false; }); else if(v) hsDraft.main=false; hsDraft[id]=v; hhRender(); }
+function hsCount(f,dn){ if(!hsDraft||hsScr!=="count") return; hsDraft[f]=Math.max(0,Math.min(40,(+hsDraft[f]||0)+dn)); hhRender(); }
+function _hsNewId(base){ const R=householdData.rooms||{}, used=function(id){ return !!R[id]||(Array.isArray(hsDraft)&&hsDraft.some(function(r){ return r.id===id; })); };
+  let id=base, n=2; while(used(id)) id=base+(n++); return id; }
+function _hsCountOpt(key){ const R=householdData.rooms||{}; let n=0; Object.keys(R).forEach(function(id){ if(hsOptOf(id)===key&&R[id]&&R[id].floor!==hsScr.slice(6)) n++; }); return n+hsDraft.filter(function(r){ return r.opt===key; }).length; }
+function hsOptTap(key,dn){ if(!Array.isArray(hsDraft)) return; const o=HS_OPTS.find(function(x){ return x[0]===key; }); if(!o) return; const mine=hsDraft.filter(function(r){ return r.opt===key; });
+  if(dn<0||(!o[4]&&mine.length)){ const last=mine[mine.length-1]; if(last) hsDraft.splice(hsDraft.indexOf(last),1); hhRender(); return; }
+  const n=_hsCountOpt(key)+1; hsDraft.push({id:_hsNewId(key),name:o[1]+(n>1?" "+n:""),emoji:o[3],kind:o[2],opt:key}); hhRender(); }
+function hsRoomSet(i,f,v){ if(!Array.isArray(hsDraft)||!hsDraft[i]||["name","emoji","kind"].indexOf(f)<0) return; hsDraft[i][f]=String(v==null?"":v); }
+function hsRoomDrop(i){ if(!Array.isArray(hsDraft)) return; hsDraft.splice(i,1); hhRender(); }
+function hsOwnAdd(name,kind){ if(!Array.isArray(hsDraft)) return null; name=String(name||"").trim().slice(0,40); if(!name){ if(typeof mwToast==="function") try{ mwToast("Give the room a name first"); }catch(e){} return null; }
+  kind=HS_KINDS.some(function(k){ return k[0]===kind; })?kind:"other"; const id=_hsNewId("own"); hsDraft.push({id:id,name:name,emoji:kind==="bathroom"?"🚽":kind==="bedroom"?"🛏":kind==="kitchen"?"🍳":kind==="living"?"🛋":"🚪",kind:kind,opt:""}); hhRender(); return id; }
+function hsBedTap(id,w){ if(!hsDraft||hsScr!=="beds"||!hsDraft[id]) return; const a=hsDraft[id], i=a.indexOf(w); if(i>=0) a.splice(i,1); else a.push(w); hhRender(); }
+// ── drawing ──
+function _hsCard(inner){ return '<div style="background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(43,122,120,0.10);padding:14px 14px 12px;margin:10px 12px 0">'+inner+'</div>'; }
+function _hsBig(on,txt,solid){ return '<button onclick="'+on+'" style="padding:10px 16px;border-radius:12px;border:2px solid #2B7A78;background:'+(solid?'#2B7A78':'#fff')+';color:'+(solid?'#fff':'#2B7A78')+';font-size:14px;font-weight:800;cursor:pointer;font-family:\'DM Sans\',sans-serif">'+txt+'</button>'; }
+function _hsTick(on,txt,click){ return '<button onclick="'+click+'" style="display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:11px 12px;margin-top:6px;border-radius:12px;border:2px solid '+(on?'#2B7A78':'#e5e7eb')+';background:'+(on?'#e6f4f3':'#fff')+';font-size:14px;font-weight:700;cursor:pointer;font-family:\'DM Sans\',sans-serif"><span style="font-size:17px">'+(on?'☑':'☐')+'</span>'+txt+'</button>'; }
+function _hsChip(on,txt,click){ return '<button onclick="'+click+'" style="padding:7px 11px;border-radius:20px;border:1.5px solid '+(on?'#2B7A78':'#cbd5e1')+';background:'+(on?'#2B7A78':'#fff')+';color:'+(on?'#fff':'#334155')+';font-size:12.5px;font-weight:800;cursor:pointer;font-family:\'DM Sans\',sans-serif">'+txt+'</button>'; }
+const _HS_IN='padding:7px 8px;border:1.5px solid #e5e7eb;border-radius:9px;font-size:13px;font-family:\'DM Sans\',sans-serif;box-sizing:border-box';
+function hsFloorName(f){ const g=hhRoomGroups().find(function(x){ return x[0]===f; }); return g?g[1]:f; }
+function hsRoomCount(){ return hhRoomList().filter(function(r){ return r[0]!=="any"; }).length; }
+// the one door (renderHousehold, NFHOME hook in index.html): {html} on the page, or {full:true, html} = the open screen in place of the page
+function hsDoorHTML(){ if(!hsOn()) return {html:""};
+  const S=hhSetupRec();
+  if(S&&typeof wcDoorHTML==="function"){ const w=wcDoorHTML(S); if(w) return w; }   // NFCHORES: after the home step, the chores step's door
+  if(hsOpen&&S) return {full:true,html:hsScreenHTML()};
+  if(!S){ if(hsLater) return {html:'<div style="padding:8px 12px 0">'+_hhBtn("hsLater=false;hhRender()",'🏡 Set up your home',false)+'</div>'};
+    return {html:_hsCard('<div style="font-size:17px;font-weight:800">🏡 Set up your home</div><div style="font-size:13.5px;color:#475569;margin:6px 0 12px;line-height:1.45">Let’s set up your home first: its floors and its rooms. It takes a few minutes. You can stop any time and pick up where you left off.</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+_hsBig("hsStart()",'Start',true)+_hsBig("hsNotNow()",'Not now',false)+'</div>')}; }
+  return {html:_hsCard('<div style="font-size:15px;font-weight:800">🏡 Your home is partly set up.</div><div style="font-size:13px;color:#475569;margin:4px 0 10px">Pick up where you left off.</div>'+_hsBig("hsResume()",'Keep going',true))}; }
+function hsScreenHTML(){ const d=hsDraft, k=hsKids(); let top="", body="", last=hsScr==="home";
+  if(hsScr==="floors"){ top="Does your home have…"; body='<div style="font-size:13px;color:#475569">Tick every one you have.</div>'+HS_FLOORS.map(function(f){ return _hsTick(!!d[f[0]],esc(f[1]),"hsFloorTick('"+f[0]+"')"); }).join(''); }
+  else if(hsScr==="count"){ top="How many rooms on each floor?"; body='<div style="font-size:13px;color:#475569;margin-bottom:6px">Just a rough number. You pick the rooms on the next screen.</div>'+Object.keys(d).map(function(f){
+      return '<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #eef2f0"><span style="flex:1;font-size:14px;font-weight:800">'+esc(hsFloorName(f))+'</span>'+_hhBtn("hsCount('"+f+"',-1)",'−',false)+'<span style="min-width:28px;text-align:center;font-size:17px;font-weight:800">'+(+d[f]||0)+'</span>'+_hhBtn("hsCount('"+f+"',1)",'+',false)+'</div>'; }).join(''); }
+  else if(hsScr.indexOf("rooms:")===0){ const f=hsScr.slice(6), one=hsFloorsNow().length===1, said=+(((hhSetupRec()||{}).count||{})[f]), n=d.length;
+    top=one?"Which rooms are in your home?":"Which rooms are on "+esc(hsFloorName(f))+"?";
+    body='<div style="font-size:13px;color:#475569">Tap each room you have. You can change any name.</div>'
+      +((said>0)?'<div style="font-size:12.5px;font-weight:700;color:#2B7A78;margin-top:4px">'+(n===said?'You said '+said+' — that’s all of them.':n<said?'You said '+said+'. You have '+n+' so far.':'You said '+said+'. You have '+n+' — that’s fine.')+'</div>':'')
+      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+hsOpts().map(function(o){ const c=d.filter(function(r){ return r.opt===o[0]; }).length;
+        if(o[4]&&c) return '<span style="display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:20px;background:#2B7A78;color:#fff;font-size:12.5px;font-weight:800">'+_hhBtn("hsOptTap('"+o[0]+"',-1)",'−',false)+o[3]+' '+esc(o[1])+' ×'+c+_hhBtn("hsOptTap('"+o[0]+"',1)",'+',false)+'</span>';
+        return _hsChip(c>0,o[3]+' '+esc(o[1]),"hsOptTap('"+o[0]+"',1)"); }).join('')+'</div>'
+      +(n?'<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#6b6560;margin:12px 0 2px">'+(one?'Your rooms':'On '+esc(hsFloorName(f)))+'</div>':'')
+      +d.map(function(r,i){ return '<div style="display:flex;gap:5px;align-items:center;padding:5px 0;border-top:1px solid #f3f4f6"><input value="'+esc(r.emoji)+'" onchange="hsRoomSet('+i+',\'emoji\',this.value)" style="'+_HS_IN+';width:46px;text-align:center"><input value="'+esc(r.name)+'" onchange="hsRoomSet('+i+',\'name\',this.value)" style="'+_HS_IN+';flex:1;min-width:110px">'+_hhBtn("hsRoomDrop("+i+")",'✕',false,'#b91c1c')+'</div>'; }).join('')
+      +'<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:10px"><input id="hs-own" placeholder="Another room (craft room, pantry…)" style="'+_HS_IN+';flex:1;min-width:140px"><select id="hs-own-kind" style="'+_HS_IN+'">'+HS_KINDS.map(function(x){ return '<option value="'+x[0]+'"'+(x[0]==="other"?' selected':'')+'>'+esc(x[1])+'</option>'; }).join('')+'</select>'
+      +_hhBtn("hsOwnAdd(document.getElementById('hs-own').value,document.getElementById('hs-own-kind').value)",'＋ Add my own room',false)+'</div>'; }
+  else if(hsScr==="beds"){ top="Who sleeps in each bedroom?"; const who=(k?ROSTER.slice():[]).concat(["mom","dad"]);
+    body='<div style="font-size:13px;color:#475569">Tap everyone who sleeps there. Later, chores like “Make your bed” go to the right person.</div>'+Object.keys(d).map(function(id){
+      const r=hhRoomList().find(function(x){ return x[0]===id; })||[id,id,""], one=hsFloorsNow().length===1;
+      return '<div style="padding:9px 0;border-top:1px solid #eef2f0"><div style="font-size:14px;font-weight:800;margin-bottom:5px">'+esc(hhRoomEmoji(id)+' '+r[1])+(one||!r[2]?'':' <span style="font-size:11.5px;font-weight:600;color:var(--muted)">'+esc(hsFloorName(r[2]))+'</span>')+'</div><div style="display:flex;gap:5px;flex-wrap:wrap">'
+        +who.map(function(w){ return _hsChip(d[id].indexOf(w)>=0,esc(hhWhoName(w)),"hsBedTap('"+id+"','"+w+"')"); }).join('')+'</div></div>'; }).join(''); }
+  else { const n=hsRoomCount(), m=hsFloorsNow().length; top="✅ Your home is set up"; body='<div style="font-size:14px;color:#334155;line-height:1.5">'+n+' room'+(n===1?'':'s')+' on '+m+' floor'+(m===1?'':'s')+'.<br>Next: your chores, room by room.</div>'; }
+  const bar='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px">'+_hsBig("hsBack()",'← Back',false)+(last?'<span style="flex:1"></span>'+_hhBtn("hsClose()",'Do this later',false,'#64748b')+_hsBig("wcStart()",'Next →',true):'<span style="flex:1"></span>'+_hhBtn("hsClose()",'Do this later',false,'#64748b')+_hsBig("hsSave()",'Next →',true))+'</div>';
+  return '<div style="max-width:560px">'+_hsCard('<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#2B7A78">🏡 Your home</div><div style="font-size:18px;font-weight:800;margin:4px 0 8px">'+top+'</div>'+body+bar)+'</div>'; }
+// a room picker with nothing but "Not a room" points to the door (one door; this is words, not a second button)
+function hsRoomHint(){ return (hsOn()&&hhRoomsFresh())?'<div style="font-size:11px;color:var(--muted);margin-top:4px">No rooms yet — set them up with 🏡 Set up your home at the top of this page.</div>':''; }
+// NFHOME_END
+// NFCHORES_START — 🧹 the walkthrough's people + chores step (slice 8 of DESIGN_new_family_walkthrough_2026-11-24, Part 3.1 screens 6–7,
+// 3.2; her "Yes, start it" 2026-11-30). Picks up where the home step ends (household/meta/setup/step = "chores"), behind the SAME door
+// and gate (hsOn: Mom, rooms that are her own, not done) — never Howe, never a home on the built-in rooms. Screens: 👪 Your people
+// (read-only, from the family list; a kid with no grade → the Family page) → one screen per room, her own room names, the starter
+// chores for that room as tick-boxes (who · how often · minutes · stars; tap a line to change who / how often / minutes; ＋ Add a chore
+// for this room) → step "selfcare", where slice 9 picks up. Her decisions 2026-11-24: starter chores for kids carry stars ("Fill in
+// the stars"); nothing of her own Mom list is ever suggested to another mom ("Remove them completely") — a starter that does one of
+// those jobs, in plain words of its own, goes only to a kid in a family with kids, and to the grown-up unticked in a home with none.
+// Writes, one multi-path update per room screen: household/jobs/wt_<room>_<chore>[_<kid>] (the row shape ＋ Add a chore makes,
+// source "walkthrough <date>", level 1) — a fixed id per room + chore, so Back-then-Next or a second run never doubles a row; an
+// unticked saved row is retired (status / verdict), never deleted — and household/meta/setup/step on every Next, so she can stop and
+// pick up on any device. Nothing under ?dryrun=1 (_hsApply → _hhWrite). Never meta/takeover, never doneAt (slice 10).
+// HOUSE_STARTERS: written fresh, room kind by room kind, plain and generic (nothing of any one house). The youngest band is checked
+// against AAP HealthyChildren "Age-Appropriate Chores for Children" (2024), AACAP Facts for Families No. 125 (2018) and Cleveland
+// Clinic "Age-Appropriate Chores for Kids" (2022) — see newfam-walk-chores-report.md. Bands: 0 Pre-K–K · 1 1st–2nd · 2 3rd–5th ·
+// 3 6th–8th (9th+ uses the 6th–8th list). Stars stay inside the design's band range (0: 5–10 · 1: 5–15 · 2: 10–30 · 3: 15–45).
+// Each row: emoji · chore · youngest band · how often · minutes · stars · area · flags ("each" = one per kid who sleeps there;
+// "nomom" = one of the jobs on Howe's own Mom list: in a family with kids never handed to a grown-up — left out when no kid is old
+// enough; in a home with no kids offered to the grown-up unticked like every other line, her "Yes, unticked" 2026-11-30).
+// How often "wk" = once a week on the lightest day, Mon–Sat, for that person (her "Spread over weekdays" 2026-11-30, wcDayFor);
+// "wk:0" = a chore that belongs to a real day (the bins go out on Monday) and stays there.
+// The toilet is 3rd–5th: her choice 2026-11-30, with AACAP's 10–11 (AAP says 11–12).
+const HOUSE_STARTERS={
+  kitchen:[["🍽️","Clear the table after dinner",0,"daily",5,5,"pickup"],["🛒","Help put the groceries away",0,"asneeded",10,5,"pickup"],
+    ["🍴","Set the table for dinner",1,"daily",5,5,"pickup"],["🧽","Wipe the table and counters after dinner",1,"daily",5,10,"cleaning","nomom"],
+    ["🧹","Sweep the kitchen floor",1,"daily",5,10,"cleaning"],["🫧","Wipe fingerprints off the appliance doors",1,"wk",5,5,"cleaning"],
+    ["🍽️","Unload the dishwasher",2,"daily",10,15,"cleaning"],["🗑️","Take the kitchen trash out",2,"daily",3,10,"cleaning"],
+    ["🔥","Wipe the stove top",3,"wk",5,15,"cleaning","nomom"],["🪣","Mop the kitchen floor",3,"wk",15,25,"cleaning","nomom"]],
+  dining:[["🪑","Push the chairs in",0,"daily",2,5,"pickup"],["🧽","Wipe the dining table",1,"daily",3,5,"cleaning"],
+    ["🧹","Sweep under the table",1,"daily",5,10,"cleaning"],["🪶","Dust the chairs and furniture",1,"wk",5,10,"cleaning"]],
+  living:[["🧸","Put toys back where they go",0,"daily",5,5,"pickup"],["🛋️","Straighten the couch cushions and blankets",0,"daily",2,5,"pickup"],
+    ["🎲","Put games and books away",1,"daily",5,5,"pickup"],["🪶","Dust the tables and shelves",1,"wk",10,10,"cleaning"],
+    ["🪟","Wipe the windowsills",1,"28d",5,10,"cleaning"],["🧹","Vacuum the floor and under the cushions",2,"wk",15,20,"cleaning"]],
+  entry:[["👟","Put shoes where they belong",0,"daily",2,5,"pickup"],["🧥","Hang up coats and bags",0,"daily",2,5,"pickup"],
+    ["🧹","Sweep the entry",1,"wk",5,10,"cleaning"],["🧺","Shake out the doormat",1,"wk",3,5,"cleaning"],
+    ["🪶","Dust along the baseboards with a cloth",1,"28d",10,10,"cleaning"]],
+  stairs:[["📦","Carry things left on the steps to where they go",0,"daily",2,5,"pickup"],["🪶","Wipe the stair rail",1,"wk",3,5,"cleaning"],
+    ["🧹","Vacuum every step, top to bottom",3,"wk",15,20,"cleaning"]],
+  bathroom:[["🧺","Hang the towels up",0,"daily",2,5,"pickup"],["🗑️","Empty the bathroom wastebasket",1,"wk",3,5,"cleaning"],
+    ["🚰","Wipe the sink and faucet",2,"wk",5,10,"cleaning","nomom"],["🪞","Spray and wipe the mirror",2,"wk",5,10,"cleaning"],
+    ["🪣","Mop the bathroom floor",2,"wk",10,15,"cleaning","nomom"],["🚽","Clean the toilet, inside and out",2,"wk",10,20,"cleaning"],
+    ["🛁","Clean the bathtub or shower walls",3,"wk",15,25,"cleaning","nomom"]],
+  bedroom:[["🛏️","Make your bed",0,"daily",3,5,"pickup","each"],["🧦","Dirty clothes in the hamper",0,"daily",2,5,"pickup","each"],
+    ["🧸","Pick up your room",0,"daily",5,5,"pickup","each"],["👕","Put your clean clothes away",1,"wk",10,10,"pickup","each"],
+    ["🛏️","Pull the sheets and pillowcases off your bed",1,"2w",5,5,"cleaning","each","nomom"],["🪶","Dust the dresser and nightstand",1,"wk",5,10,"cleaning"],
+    ["🧹","Vacuum the bedroom floor",2,"wk",10,15,"cleaning"],["🛏️","Put clean sheets on your bed",3,"2w",10,15,"cleaning","each","nomom"]],
+  playroom:[["🧸","Put toys back in their bins",0,"daily",5,5,"pickup"],["🧩","Put puzzle and game pieces back in their boxes",1,"daily",5,5,"pickup"],
+    ["🪶","Wipe the play table and shelves",1,"wk",5,10,"cleaning"],["🧹","Vacuum the floor",2,"wk",10,15,"cleaning"]],
+  school:[["✏️","Put pencils, books and papers away",0,"daily",3,5,"pickup"],["🧽","Wipe the work table",1,"daily",3,5,"cleaning"],
+    ["🗑️","Empty the wastebasket",1,"wk",2,5,"cleaning"],["🧹","Sweep or vacuum the floor",2,"wk",10,15,"cleaning"]],
+  office:[["🗑️","Empty the office wastebasket",1,"wk",2,5,"cleaning"],["🪶","Dust the desk and shelves",1,"wk",5,10,"cleaning"],
+    ["🧹","Vacuum the office floor",2,"wk",10,15,"cleaning"]],
+  laundry:[["🧺","Sort dirty laundry into lights and darks",1,"wk",5,5,"cleaning"],["🧦","Match up the clean socks",1,"wk",10,10,"cleaning"],
+    ["🧽","Clean the dryer lint screen and wipe the machine tops",2,"wk",5,10,"cleaning"],["👕","Fold a basket of clean laundry",3,"wk",15,20,"cleaning"],
+    ["🫧","Wash, dry and fold one load start to finish",3,"wk",30,30,"cleaning"]],
+  mudroom:[["👢","Boots and shoes on the mat",0,"daily",2,5,"pickup"],["🧢","Hang up coats, hats and bags",0,"daily",2,5,"pickup"],
+    ["🧹","Sweep the mudroom",1,"wk",5,10,"cleaning"],["🧽","Wipe the bench and hooks",1,"wk",5,5,"cleaning"]],
+  garage:[["🚲","Put bikes and outdoor toys away",1,"daily",5,5,"pickup"],["🗑️","Take the bins to the curb on trash day",2,"wk:0",5,10,"cleaning"],
+    ["🧹","Sweep the garage floor",3,"28d",20,25,"cleaning"]],
+  porch:[["🏐","Bring outdoor toys in",0,"daily",3,5,"pickup"],["💧","Water the plants",0,"daily",3,5,"cleaning"],
+    ["🌱","Pull weeds",1,"wk",10,10,"cleaning"],["🧹","Sweep the porch and steps",1,"wk",5,10,"cleaning"],["🍂","Rake leaves",2,"asneeded",20,20,"cleaning"]]
+};
+const WC_BANDS=["Pre-K–K","1st–2nd","3rd–5th","6th–8th","9th and up"];
+const WC_LIMIT=[8,15,25,30,30];   // school-day minutes per band (design 3.2, the limits used there) — only for spreading the load
+const WC_CADS=[["daily","Every day"],["wk:0","Mon"],["wk:1","Tue"],["wk:2","Wed"],["wk:3","Thu"],["wk:4","Fri"],["wk:5","Sat"],["wk:6","Sun"],["2w","Every 2 weeks"],["28d","Every 4 weeks"],["asneeded","As needed"]];
+let wcOpen=false, wcScr="", wcDraft=null, wcEdit=-1;
+// a kid's band from the family list's grade ("PreK", "K", "1"–"12"); no grade → null (shown on 👪 Your people, gets no suggestion)
+function wcGradeOf(k){ const L=(typeof ROSTER_DEF!=="undefined"&&Array.isArray(ROSTER_DEF))?ROSTER_DEF:[], r=L.find(function(x){ return x&&x.id===k; }); const g=String((r&&r.grade!=null)?r.grade:"").trim().toUpperCase();
+  if(g==="PREK"||g==="PRE-K") return -1; if(g==="K") return 0; const n=parseInt(g,10); return (isFinite(n)&&n>=1&&n<=12)?n:null; }
+function wcBand(k){ const g=wcGradeOf(k); return g==null?null:g<=0?0:g<=2?1:g<=5?2:g<=8?3:4; }
+function wcGradeWord(k){ const g=wcGradeOf(k); return g==null?"":g===-1?"Pre-K":g===0?"Kindergarten":g+(g===1?"st":g===2?"nd":g===3?"rd":"th")+" grade"; }
+function wcKids(){ return (typeof ROSTER!=="undefined"&&Array.isArray(ROSTER))?ROSTER.slice():[]; }
+function wcIsKid(w){ return wcKids().indexOf(w)>=0; }
+// which starter list a room gets: its kind (bathroom, bedroom, kitchen, living), else the room it was picked as (Dining, Garage…); a room
+// she typed herself of kind "Other" has none — she adds her own there
+function wcKey(id){ const R=householdData.rooms||{}, x=R[id]||{}, opt=(typeof hsOptOf==="function")?hsOptOf(id):""; if(x.kind&&x.kind!=="other") return x.kind; return HOUSE_STARTERS[opt]?opt:""; }
+function wcRooms(){ return hhRoomList().filter(function(r){ return r[0]!=="any"; }).map(function(r){ return r[0]; }); }
+function wcSeq(){ return ["people"].concat(wcRooms().map(function(id){ return "room:"+id; })); }
+function wcStepOn(st){ return st==="people"||/^room:/.test(st||""); }
+// the floor a chore is on, in the words a chore row uses (Down / Up): upstairs = up; the main floor, a one-floor home and a basement = down
+function wcFloor(room,area){ if(area!=="cleaning"&&area!=="pickup") return ""; if(typeof hhOneFloor==="function"&&hhOneFloor()) return ""; const R=householdData.rooms||{}, f=(R[room]||{}).floor||""; return f==="up"?"up":"down"; }   // one floor (hhOneFloor): no floor saved — her "Yes, hide it" 2026-12-01
+function wcWeekly(cad){ cad=cad||"daily"; if(cad==="daily") return 7; if(/^wk:/.test(cad)) return cad.slice(3).split(",").length; if(cad==="2w") return 0.5; const m=/^(\d+)d$/.exec(cad); if(m) return 7/(+m[1]); if(cad==="asneeded") return 0.25; return 0; }
+function wcIdOf(room,label,kid){ return "wt_"+room+"_"+hhSlug(label).slice(0,48)+(kid?"_"+kid:""); }
+// the minutes a week each kid already has (every live chore, but this room's walkthrough rows — those are being drawn again)
+function wcLoad(room){ const J=hhJobs(), L={}; wcKids().forEach(function(k){ L[k]=0; });
+  Object.keys(J).forEach(function(id){ const j=J[id]; if(!j||j.status==="retired"||L[j.who]===undefined||id.indexOf("wt_"+room+"_")===0) return; L[j.who]+=hhMinutesOf(j)*wcWeekly(j.cad); }); return L; }
+// who a starter goes to: of the kids old enough (a bedroom's own kids first), the one with the smallest share of their day used so far,
+// then the youngest; none old enough → a grown-up, unticked; a "nomom" starter with no kid old enough → left out (null)
+function wcPick(s,room,L,sleepers){ const ok=function(k){ const b=wcBand(k); return b!=null&&b>=s[2]; };
+  let c=sleepers.filter(ok); if(!c.length) c=wcKids().filter(ok);
+  if(!c.length) return (s.indexOf("nomom")>=7&&wcKids().length)?null:{who:"mom",on:false};   // her "Yes, unticked" 2026-11-30: a home with no kids gets them too
+  c.sort(function(a,b){ return (L[a]/WC_LIMIT[wcBand(a)])-(L[b]/WC_LIMIT[wcBand(b)])||wcBand(a)-wcBand(b)||wcKids().indexOf(a)-wcKids().indexOf(b); });
+  return {who:c[0],on:true}; }
+function _wcRow(s,room,who,on,J,id){ const j=J[id]; if(j) return {id:id,emoji:j.emoji||s[0],label:j.label,who:j.who,cad:j.cad||s[3],minutes:+j.minutes||s[4],pts:+j.pts||0,area:j.area||s[6],stars:s[5],on:j.status!=="retired",saved:true,band:s[2]};
+  return {id:id,emoji:s[0],label:s[1],who:who,cad:s[3],minutes:s[4],pts:wcIsKid(who)?s[5]:0,area:s[6],stars:s[5],on:on,saved:false,band:s[2]}; }
+// minutes a day, Mon (0) … Sun (6), per person: every live chore with a day (every day, or set weekdays), but this room's walkthrough rows
+function wcDays(room,rows){ const J=hhJobs(), D={};
+  const put=function(who,cad,min){ if(!who) return; const d=D[who]||(D[who]=[0,0,0,0,0,0,0]), c=cad||"daily"; min=+min||0;
+    if(c==="daily"){ for(let i=0;i<7;i++) d[i]+=min; return; } if(/^wk:/.test(c)) c.slice(3).split(",").forEach(function(x){ const n=+x; if(n>=0&&n<=6) d[n]+=min; }); };
+  Object.keys(J).forEach(function(id){ const j=J[id]; if(!j||j.status==="retired"||id.indexOf("wt_"+room+"_")===0) return; put(j.who,j.cad,hhMinutesOf(j)); });
+  (rows||[]).forEach(function(r){ if(r.on) put(r.who,r.cad,r.minutes); }); return {D:D,put:put}; }
+// a once-a-week chore's day: the lightest of Mon–Sat for that person, the earliest on a tie — no chance in it, so the same home and
+// rooms always give the same days (Sunday is left free)
+function wcDayFor(D,who){ const d=D[who]||[0,0,0,0,0,0,0]; let b=0; for(let i=1;i<6;i++) if(d[i]<d[b]) b=i; return b; }
+// the draft a room screen starts from: what is saved for it, then every starter not saved yet (picked as above), then her own rows
+function wcEnter(room){ const J=hhJobs(), R=householdData.rooms||{}, key=wcKey(room), L=wcLoad(room), out=[], seen={}, W=wcDays(room,[]);
+  const sleepers=(((R[room]||{}).kind==="bedroom")&&Array.isArray(R[room].people))?R[room].people.filter(wcIsKid):[];
+  const add=function(r){ if(!r.saved&&r.cad==="wk") r.cad="wk:"+wcDayFor(W.D,r.who);   // a saved chore keeps its day
+    seen[r.id]=1; out.push(r); if(r.on){ W.put(r.who,r.cad,r.minutes); if(L[r.who]!==undefined) L[r.who]+=r.minutes*wcWeekly(r.cad); } };
+  (HOUSE_STARTERS[key]||[]).forEach(function(s){
+    if(s.indexOf("each")>=7){ sleepers.filter(function(k){ const b=wcBand(k); return b!=null&&b>=s[2]; }).forEach(function(k){ add(_wcRow(s,room,k,true,J,wcIdOf(room,s[1],k))); }); return; }
+    const id=wcIdOf(room,s[1]); if(J[id]){ add(_wcRow(s,room,"",false,J,id)); return; }
+    const p=wcPick(s,room,L,sleepers); if(p) add(_wcRow(s,room,p.who,p.on,J,id)); });
+  Object.keys(J).filter(function(id){ return id.indexOf("wt_"+room+"_")===0&&!seen[id]&&J[id]; }).sort(function(a,b){ return (+J[a].ts||0)-(+J[b].ts||0)||(a<b?-1:1); })
+    .forEach(function(id){ const j=J[id]; out.push({id:id,emoji:j.emoji||"🧹",label:j.label,who:j.who,cad:j.cad||"daily",minutes:+j.minutes||10,pts:+j.pts||0,area:j.area||"cleaning",stars:+j.pts||0,on:j.status!=="retired",saved:true,own:true,band:0}); });
+  return out; }
+function wcGo(scr){ if(!hsOn()) return; const q=wcSeq(); wcScr=q.indexOf(scr)>=0?scr:(/^room:/.test(scr||"")&&q.length>1)?q[1]:"people"; wcDraft=(wcScr.indexOf("room:")===0)?wcEnter(wcScr.slice(5)):null; wcEdit=-1; wcOpen=true; hsOpen=false; hhRender(); }
+function wcStart(){ if(!hsOn()) return; const S=hhSetupRec()||{}; wcGo(wcStepOn(S.step)?S.step:"people"); }
+function wcClose(){ wcOpen=false; wcDraft=null; wcEdit=-1; hhRender(); }
+function wcBack(){ const q=wcSeq(), i=(wcScr==="end")?q.length:q.indexOf(wcScr); if(i<=0){ wcOpen=false; wcDraft=null; if(typeof hsGo==="function") hsGo("chores"); return; } wcGo(q[i-1]); }
+// the Family page (Settings ▸ Family), for a grade; saving it reloads the app as it always does, and this card picks up on 👪 Your people
+function wcFamily(){ if(typeof rulesOpen!=="undefined") rulesOpen.family=true; wcOpen=false; if(typeof mpGoto==="function") mpGoto("sset"); if(typeof renderAll==="function") renderAll(); }
+// Next: this screen's one update, with the step it leads to
+function wcSave(){ if(!hsOn()||!wcOpen) return null; const u={}, q=wcSeq(), i=q.indexOf(wcScr), nx=q[i+1]||"selfcare", J=hhJobs();
+  if(wcScr.indexOf("room:")===0){ const room=wcScr.slice(5), now=Date.now(), day=_hhIsoLocal(now), ord={};
+    const nextOrd=function(who,slot){ const k=who+"|"+slot; if(ord[k]===undefined) ord[k]=_hhNextOrder(who,slot); else ord[k]++; return ord[k]; };
+    (wcDraft||[]).forEach(function(r){ const kid=wcIsKid(r.who), slot=kid?"chores":"", P="household/jobs/"+r.id, j=J[r.id];
+      if(!r.on){ if(j&&j.status!=="retired"){ u[P+"/status"]="retired"; u[P+"/verdict"]="retire"; } return; }
+      const src=kid?{kind:"new"}:{kind:(r.who==="dad"?"dadChore":"momChore"),id:r.id}, pts=kid?Math.max(0,Math.min(500,+r.pts||0)):0;
+      if(!j){ const job={label:r.label,cad:r.cad,slot:slot,pts:pts,who:r.who,src:src,source:"walkthrough "+day,area:r.area,floor:wcFloor(room,r.area),room:room,level:1,status:"active",verdict:"",note:"",order:nextOrd(r.who,slot),ts:now,emoji:r.emoji,minutes:r.minutes};
+        if(/^wk:/.test(job.cad)) job.from=day;
+        if(typeof rtDailyJoin==="function"&&rtDailyJoin(job)) job.from=rtDailyJoin(job);   // CHOREDAILY: a new daily starts today (as ＋ Add a chore)
+        u[P]=job; return; }
+      const set=function(f,v){ if(JSON.stringify(j[f])!==JSON.stringify(v)) u[P+"/"+f]=v; };
+      if(j.who!==r.who){ set("who",r.who); set("src",src); set("slot",slot); set("order",nextOrd(r.who,slot)); }
+      set("cad",r.cad); set("minutes",r.minutes); set("pts",pts); if(j.status==="retired"){ set("status","active"); set("verdict",""); } });
+  } else if(wcScr!=="people") return null;
+  const S=hhSetupRec()||{}; if(S.step!==nx) u["household/meta/setup/step"]=nx;
+  _hsApply(u); if(nx==="selfcare"){ wcScr="end"; wcDraft=null; wcEdit=-1; hhRender(); } else wcGo(nx); return u; }
+// taps inside a room screen: the draft only (nothing written until Next)
+function wcTick(i){ if(!wcDraft||!wcDraft[i]) return; wcDraft[i].on=!wcDraft[i].on; hhRender(); }
+function wcOpenLine(i){ wcEdit=(wcEdit===i)?-1:i; hhRender(); }
+function wcSetWho(i,w){ const r=wcDraft&&wcDraft[i]; if(!r||(w!=="mom"&&w!=="dad"&&!wcIsKid(w))) return; r.who=w; r.pts=wcIsKid(w)?(r.stars||[5,5,10,15,15][Math.max(0,wcBand(w)||0)]):0; r.on=true; hhRender(); }
+function wcSetCad(i,c){ const r=wcDraft&&wcDraft[i]; if(!r||!WC_CADS.some(function(x){ return x[0]===c; })) return; r.cad=c; hhRender(); }
+function wcMin(i,dn){ const r=wcDraft&&wcDraft[i]; if(!r) return; r.minutes=Math.max(1,Math.min(120,(+r.minutes||0)+dn)); hhRender(); }
+function wcOwnAdd(label){ if(!Array.isArray(wcDraft)) return null; label=String(label||"").trim().slice(0,80);
+  if(!label){ if(typeof mwToast==="function") try{ mwToast("Give it a name first"); }catch(e){} return null; }
+  const room=wcScr.slice(5), J=hhJobs(), base=wcIdOf(room,label), used=function(id){ return !!J[id]||wcDraft.some(function(r){ return r.id===id; }); };
+  let id=base, n=2; while(used(id)) id=base+"_"+(n++);
+  const R=householdData.rooms||{}, sl=(((R[room]||{}).kind==="bedroom")&&Array.isArray(R[room].people))?R[room].people.filter(wcIsKid):[], who=sl[0]||wcKids().filter(function(k){ return wcBand(k)!=null; }).sort(function(a,b){ return wcBand(b)-wcBand(a); })[0]||"mom";
+  const area=(typeof hhGuessArea==="function")?hhGuessArea(label,"",""):"cleaning";
+  wcDraft.push({id:id,emoji:"🧹",label:label,who:who,cad:"wk:"+wcDayFor(wcDays(room,wcDraft).D,who),minutes:10,pts:wcIsKid(who)?[5,5,10,15,15][wcBand(who)]:0,area:(area==="cleaning"||area==="pickup")?area:"cleaning",stars:0,on:true,saved:false,own:true,band:0}); wcEdit=wcDraft.length-1; hhRender(); return id; }
+// ── drawing ──
+function wcCadWord(c){ const x=WC_CADS.find(function(y){ return y[0]===c; }); return x?x[1]:c==="2w"?"Every 2 weeks":/^wk:/.test(c||"")?"Some days":c; }
+function wcDone(){ const J=hhJobs(); let n=0, rooms={}; Object.keys(J).forEach(function(id){ if(id.indexOf("wt_")===0&&J[id]&&J[id].status!=="retired"){ n++; rooms[J[id].room]=1; } }); return {n:n,rooms:Object.keys(rooms).length}; }
+// the door, once the home step is done (hsDoorHTML hands over here): {html} on the page, or {full:true, html} = the open screen
+function wcDoorHTML(S){ if(!S) return null;
+  if(wcOpen) return {full:true,html:wcScreenHTML()};
+  if(typeof wcpDoorHTML=="function"){ const c=wcpDoorHTML(S); if(c) return c; }   // NFCARE: from "selfcare" on, the self-care + pets step's door
+  if(hsOpen) return null;
+  if(S.step==="chores"){ const n=hsRoomCount(), m=hsFloorsNow().length;
+    return {html:_hsCard('<div style="font-size:14px;font-weight:800">✅ Your home is set up: '+n+' room'+(n===1?'':'s')+' on '+m+' floor'+(m===1?'':'s')+'.</div><div style="font-size:12.5px;color:#475569;margin:4px 0 10px">Next: your chores, room by room. It takes a few minutes, and you can stop any time.</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+_hsBig("wcStart()",'Set up chores',true)+_hhBtn("hsGo('floors')",'✎ Change my rooms',false)+'</div>')}; }
+  if(wcStepOn(S.step)) return {html:_hsCard('<div style="font-size:15px;font-weight:800">🧹 Your chores are partly set up.</div><div style="font-size:13px;color:#475569;margin:4px 0 10px">Pick up where you left off.</div>'+_hsBig("wcStart()",'Keep going',true))};
+  if(S.step==="selfcare"){ const d=wcDone();
+    return {html:_hsCard('<div style="font-size:14px;font-weight:800">✅ Your chores are set up: '+d.n+' chore'+(d.n===1?'':'s')+' in '+d.rooms+' room'+(d.rooms===1?'':'s')+'.</div><div style="font-size:12.5px;color:#475569;margin:4px 0 8px">More comes next. For now you can add or change a chore with ＋ Add a chore or ✎ on any chore.</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+_hhBtn("wcGo('room:"+(wcRooms()[0]||"")+"')",'✎ Go through the rooms again',false)+_hhBtn("hsGo('floors')",'✎ Change my rooms',false)+'</div>')}; }
+  return null; }
+function wcLineHTML(r,i){ const kid=wcIsKid(r.who), open=wcEdit===i;
+  const meta=esc(hhWhoName(r.who))+' · '+esc(wcCadWord(r.cad))+' · '+r.minutes+' min'+(kid&&r.pts?' · '+r.pts+' ⭐':'');
+  let h='<div style="border-top:1px solid #eef2f0;padding:6px 0"><div style="display:flex;align-items:center;gap:8px">'
+    +'<button onclick="wcTick('+i+')" aria-label="Tick" style="font-size:20px;background:none;border:none;cursor:pointer;padding:2px">'+(r.on?'☑':'☐')+'</button>'
+    +'<div onclick="wcOpenLine('+i+')" style="flex:1;cursor:pointer;'+(r.on?'':'opacity:.55')+'"><div style="font-size:14px;font-weight:700">'+esc(r.emoji+' '+r.label)+'</div><div style="font-size:12px;color:#475569">'+meta+' <span style="color:#2B7A78">'+(open?'▾':'✎')+'</span></div></div></div>';
+  if(open){ const who=wcKids().concat(["mom","dad"]);
+    h+='<div style="padding:6px 0 4px 34px"><div style="font-size:11px;font-weight:800;color:#6b6560;margin-bottom:3px">WHO</div><div style="display:flex;gap:5px;flex-wrap:wrap">'+who.map(function(w){ return _hsChip(r.who===w,esc(hhWhoName(w)),"wcSetWho("+i+",'"+w+"')"); }).join('')+'</div>'
+      +'<div style="font-size:11px;font-weight:800;color:#6b6560;margin:8px 0 3px">HOW OFTEN</div><div style="display:flex;gap:5px;flex-wrap:wrap">'+WC_CADS.map(function(c){ return _hsChip(r.cad===c[0],esc(c[1]),"wcSetCad("+i+",'"+c[0]+"')"); }).join('')+'</div>'
+      +'<div style="font-size:11px;font-weight:800;color:#6b6560;margin:8px 0 3px">MINUTES</div><div style="display:flex;align-items:center;gap:8px">'+_hhBtn("wcMin("+i+",-5)",'−',false)+'<span style="font-size:15px;font-weight:800;min-width:30px;text-align:center">'+r.minutes+'</span>'+_hhBtn("wcMin("+i+",5)",'+',false)+'</div></div>'; }
+  return h+'</div>'; }
+function wcScreenHTML(){ let top="", body="", tag="👪 Your people";
+  if(wcScr==="people"){ const K=wcKids(), miss=K.filter(function(k){ return wcGradeOf(k)==null; });
+    top="Your people"; body='<div style="font-size:13px;color:#475569;margin-bottom:6px">'+(K.length?'From your family list. Chores are suggested by each one’s grade.':'From your family list. Every chore will be suggested for you to tick the ones you want.')+'</div>'
+      +K.map(function(k){ const g=wcGradeWord(k); return '<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #eef2f0"><span style="flex:1;font-size:14px;font-weight:800">'+esc(hhWhoName(k))+'</span><span style="font-size:12.5px;color:'+(g?'#475569':'#b45309')+'">'+(g?esc(g):'No grade yet')+'</span></div>'; }).join('')
+      +["mom","dad"].map(function(w){ return '<div style="display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #eef2f0"><span style="flex:1;font-size:14px;font-weight:800">'+esc(hhWhoName(w))+'</span><span style="font-size:12.5px;color:#475569">Grown-up</span></div>'; }).join('')
+      +(miss.length?'<div style="font-size:13px;color:#92400e;background:#fffbeb;border-radius:10px;padding:8px 10px;margin-top:8px">Add '+esc(miss.map(function(k){ return hhWhoName(k)+'’s'; }).join(' and '))+' grade so the right chores can be suggested. Until then, '+(miss.length===1?'that one gets':'they get')+' no suggestions.<div style="margin-top:6px">'+_hhBtn("wcFamily()",'Open the Family page',false)+'</div></div>':''); }
+  else if(wcScr==="end"){ const d=wcDone(); tag="🧹 Chores"; top="✅ Your chores are set up";
+    body='<div style="font-size:14px;color:#334155;line-height:1.5">'+d.n+' chore'+(d.n===1?'':'s')+' in '+d.rooms+' room'+(d.rooms===1?'':'s')+'.<br>More comes next. For now you can add or change a chore with ＋ Add a chore or ✎ on any chore.</div>'; }
+  else { const room=wcScr.slice(5), rl=hhRoomList().find(function(x){ return x[0]===room; })||[room,room,""], q=wcSeq(), n=q.indexOf(wcScr), of=q.length-1, d=wcDraft||[];
+    tag="🧹 Chores · room "+n+" of "+of; top=esc(hhRoomEmoji(room)+' '+rl[1]);
+    body='<div style="font-size:13px;color:#475569;margin-bottom:4px">'+(d.length?'Tick the ones you want. Tap a line to change who, how often or minutes.':'No suggestions for this room. Add your own below, or go on.')+'</div>'
+      +d.map(wcLineHTML).join('')
+      +'<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:10px"><input id="wc-own" placeholder="Another chore for this room" style="'+_HS_IN+';flex:1;min-width:150px">'+_hhBtn("wcOwnAdd(document.getElementById('wc-own').value)",'＋ Add a chore for this room',false)+'</div>'; }
+  const bar='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px">'+_hsBig("wcBack()",'← Back',false)+(wcScr==="end"?_hsBig("wcClose()",'Done',true):'<span style="flex:1"></span>'+_hhBtn("wcClose()",'Do this later',false,'#64748b')+_hsBig("wcSave()",'Next →',true))+'</div>';
+  return '<div style="max-width:560px">'+_hsCard('<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#2B7A78">'+tag+'</div><div style="font-size:18px;font-weight:800;margin:4px 0 8px">'+top+'</div>'+body+bar)+'</div>'; }
+// NFCHORES_END
+// NFCARE_START — 🪥 the walkthrough's self-care + pets step (slice 9 of DESIGN_new_family_walkthrough_2026-11-24, Part 3.1 screens 8–9;
+// the hub's brief 2026-12-01). Picks up where the chores step ends (household/meta/setup/step = "selfcare"), behind the SAME door and
+// gate (hsOn: Mom, rooms that are her own, not done) — never Howe. Screens: one per kid, "Every-day self-care" (the steps for that
+// kid's grade as tick-boxes; tap a line to change when / how often / minutes; ＋ Another step) → 🐾 "Any animals?" (kinds, how many,
+// names → feed / water / clean-up lines given to the kids by slice 8's who-rule, wcPick; tap to change who / how often / minutes) →
+// step "grownups", where screen 10 (Mom and Dad) will pick up — not built: her call first. No kids → no self-care screen; no animals
+// → Next writes the step only. Rows are shaped as the app's own: a self-care step is a kid's row in the "morning" or "evening" list,
+// area health, no room, no floor (as ＋ Add a chore makes it, and as Bring in files teeth / PJs / vitamins); a pet line is area
+// animals, in the morning / evening / chores list. Stars: self-care 0 ⭐ (her own app's self-care rows carry none — "Morning steps
+// are pure routine — no ⭐"; the report asks her); pet lines carry stars inside the band ranges, as starter chores do.
+// Writes, one multi-path update per screen: household/jobs/wt_care_<when>_<step>_<kid> and wt_pets_<kind>_<line> (fixed ids, so
+// Back-then-Next or a second run never doubles a row; an unticked saved row is retired, never deleted), household/meta/setup/pets
+// (her kinds, how many, names — so a resume on another device shows them) and household/meta/setup/step. Nothing under ?dryrun=1
+// (_hsApply → _hhWrite). Never meta/takeover, never doneAt.
+// CARE_STARTERS: emoji · step · youngest band · oldest band · when · how often · minutes · flags ("off" = unticked to start: vitamins
+// only if her family uses them). Ages: AACAP No. 125 has kids dressing themselves (with help) at 2–3; the ADA (MouthHealthy) says kids
+// usually take over flossing at 10–11, so floss starts at 6th grade; AAP and Cleveland Clinic say nothing on self-care beyond lunches.
+const CARE_STARTERS=[
+  ["🦷","Brush your teeth",0,4,"morning","daily",2],["👕","Get dressed",0,4,"morning","daily",5],["🧼","Wash your face and hands",0,4,"morning","daily",2],
+  ["🪮","Brush your hair",1,4,"morning","daily",2],["🧴","Put on deodorant",3,4,"morning","daily",1],["💊","Take your vitamins",0,4,"morning","daily",1,"off"],
+  ["🛁","Bath or shower",0,2,"evening","wk:1,3,5",15],["🚿","Take a shower",3,4,"evening","daily",10],["🌙","Put on pajamas",0,4,"evening","daily",3],
+  ["🦷","Brush your teeth",0,4,"evening","daily",2],["🧵","Floss",3,4,"evening","daily",2]];
+// PET_KINDS: key · emoji · chip · one · many. PET_STARTERS[kind]: line key · emoji · words ({x} = the names, else "the dog(s)") ·
+// youngest band · when · how often · minutes · stars. Ages: AAP fills a pet's food dish at 5–7 and walks a dog at 8–10; AACAP helps feed
+// pets at 4–5; Cleveland Clinic feeds the dog with a grown-up at 3–5. The CDC: no child under 5 handles poultry or reptiles (Salmonella),
+// so chickens and reptiles start at 1st grade; wash hands after a litter box, a coop or a tank.
+const PET_KINDS=[["dog","🐕","Dog","dog","dogs"],["cat","🐈","Cat","cat","cats"],["small","🐇","Rabbit or small pet","small pet","small pets"],["fish","🐟","Fish","fish","fish"],
+  ["reptile","🦎","Reptile","reptile","reptiles"],["bird","🐦","Bird","bird","birds"],["chicken","🐔","Chickens","chickens","chickens"],["other","🐾","Other","pet","pets"]];
+const PET_STARTERS={
+  dog:[["am","🥣","Feed {x} in the morning",1,"morning","daily",3,5],["pm","🥣","Feed {x} in the evening",1,"evening","daily",3,5],["water","💧","Fresh water for {x}",1,"morning","daily",2,5],
+    ["walk","🦮","Walk {x}",2,"chores","daily",20,15],["brush","🪮","Brush {x}",1,"chores","wk",10,10],["yard","🧤","Pick up after {x} in the yard",3,"chores","wk",10,15]],
+  cat:[["am","🥣","Feed {x} in the morning",1,"morning","daily",2,5],["pm","🥣","Feed {x} in the evening",1,"evening","daily",2,5],["water","💧","Fresh water for {x}",1,"morning","daily",2,5],
+    ["scoop","🧹","Scoop the litter box, then wash your hands",2,"chores","daily",5,10],["litter","🧽","Change all the litter and wash the box",3,"chores","wk",15,20]],
+  small:[["feed","🥕","Feed {x}",1,"morning","daily",3,5],["water","💧","Fresh water for {x}",1,"morning","daily",2,5],["spot","🧹","Spot-clean the cage",2,"chores","daily",5,10],
+    ["cage","🧽","Clean the whole cage and put in fresh bedding",3,"chores","wk",20,20]],
+  fish:[["feed","🐟","Feed {x}, just a pinch",1,"morning","daily",1,5],["glass","🧽","Wipe the inside of the tank glass",2,"chores","2w",10,10],["tank","🪣","Change part of the tank water",3,"chores","2w",20,20]],
+  reptile:[["water","💧","Fresh water for {x}",1,"morning","daily",2,5],["feed","🥗","Feed {x}",2,"evening","daily",3,10],["spot","🧹","Spot-clean the tank, then wash your hands",2,"chores","daily",5,10],
+    ["tank","🧽","Clean the whole tank",3,"chores","28d",30,25]],
+  bird:[["feed","🌾","Food and fresh water for {x}",1,"morning","daily",3,5],["paper","📰","Change the cage paper",2,"chores","daily",3,10],["cage","🧽","Wash the whole cage",3,"chores","wk",20,20]],
+  chicken:[["feed","🌾","Food and water for {x}",2,"morning","daily",5,10],["eggs","🥚","Collect the eggs, then wash your hands",1,"evening","daily",5,5],["shut","🔒","Shut the coop at dusk",2,"evening","daily",2,10],
+    ["coop","🧹","Clean out the coop",3,"chores","wk",30,25]],
+  other:[["feed","🥣","Feed and water {x}",1,"morning","daily",5,5],["clean","🧹","Clean up after {x}",2,"chores","wk",10,10]]};
+const WCP_WHEN=[["morning","Morning"],["evening","Bedtime"]];
+let wcpOpen=false, wcpScr="", wcpDraft=null, wcpEdit=-1, wcpPets=null;
+function wcpSeq(){ return wcKids().map(function(k){ return "care:"+k; }).concat(["pets"]); }
+// a screen she has already been through (the step is past it): a line she left unticked is not saved, so it comes back unticked
+function wcpPassed(scr){ const st=(hhSetupRec()||{}).step, q=wcpSeq(), b=q.indexOf(scr); return b<0?st===scr:(st==="grownups"||q.indexOf(st)>b); }
+function wcpStepOn(st){ return st==="selfcare"||st==="pets"||/^care:/.test(st||""); }
+// the words of a pet line: her names ("Rex and Bo"), else "the dog" / "the dogs" / "the goats" (other: what she typed)
+function wcpPetWho(kind,P){ const p=P||{}, k=PET_KINDS.find(function(x){ return x[0]===kind; })||PET_KINDS[7], n=Math.max(1,+p.n||1);
+  const names=String(p.names||"").split(/\s*,\s*|\s+and\s+/).map(function(s){ return s.trim(); }).filter(Boolean).slice(0,6);
+  if(names.length) return names.length===1?names[0]:names.slice(0,-1).join(", ")+" and "+names[names.length-1];
+  const what=(kind==="other"&&String(p.what||"").trim())?String(p.what).trim().slice(0,30).toLowerCase():(n>1?k[4]:k[3]); return "the "+what; }
+function wcpPetLabel(kind,s,P){ return s[2].replace("{x}",wcpPetWho(kind,P)); }
+function wcpSavedPets(){ const S=hhSetupRec()||{}; return (S.pets&&typeof S.pets==="object")?S.pets:{}; }
+// a kid's self-care screen: what is saved for them, then every step for their grade not saved yet, then her own saved steps
+function wcpCareEnter(kid){ const J=hhJobs(), b=wcBand(kid), out=[], seen={}, back=wcpPassed("care:"+kid);
+  CARE_STARTERS.forEach(function(s){ if(b==null||b<s[2]||b>s[3]) return; const id=wcIdOf("care_"+s[4],s[1],kid), j=J[id]; seen[id]=1;
+    out.push(j?{id:id,emoji:j.emoji||s[0],label:j.label,who:kid,slot:j.slot||s[4],cad:j.cad||s[5],minutes:+j.minutes||s[6],pts:+j.pts||0,area:"health",on:j.status!=="retired",saved:true}
+      :{id:id,emoji:s[0],label:s[1],who:kid,slot:s[4],cad:s[5],minutes:s[6],pts:0,area:"health",on:s.indexOf("off")<7&&!back,saved:false}); });
+  Object.keys(J).filter(function(id){ return id.indexOf("wt_care_")===0&&!seen[id]&&J[id]&&J[id].who===kid; }).sort(function(a,b){ return (+J[a].ts||0)-(+J[b].ts||0)||(a<b?-1:1); })
+    .forEach(function(id){ const j=J[id]; out.push({id:id,emoji:j.emoji||"⭐",label:j.label,who:kid,slot:j.slot||"morning",cad:j.cad||"daily",minutes:+j.minutes||2,pts:+j.pts||0,area:"health",on:j.status!=="retired",saved:true,own:true}); });
+  return out; }
+// one kind's pet lines: saved ones as they are; the rest given by slice 8's rule (the kid old enough with the least of their day
+// used; nobody old enough → a grown-up, unticked), a once-a-week line on that person's lightest day, Mon–Sat
+function wcpPetRows(kind,P,draft,back){ const J=hhJobs(), L=wcLoad("pets"), W=wcDays("pets",[]), out=[];
+  (draft||[]).forEach(function(r){ if(r.on){ W.put(r.who,r.cad,r.minutes); if(L[r.who]!==undefined) L[r.who]+=r.minutes*wcWeekly(r.cad); } });
+  (PET_STARTERS[kind]||[]).forEach(function(s){ const id="wt_pets_"+kind+"_"+s[0], j=J[id], gen=wcpPetLabel(kind,s,P); let r;
+    if(j) r={id:id,kind:kind,emoji:j.emoji||s[1],label:j.label,gen:wcpPetLabel(kind,s,wcpSavedPets()[kind]),who:j.who,slot:j.slot,cad:j.cad||s[5],minutes:+j.minutes||s[6],pts:+j.pts||0,stars:s[7],when:s[4],area:"animals",on:j.status!=="retired",saved:true};
+    else { const p=wcPick([s[1],gen,s[3]],"pets",L,[]); if(!p) return; const kid=wcIsKid(p.who);
+      r={id:id,kind:kind,emoji:s[1],label:gen,gen:gen,who:p.who,slot:kid?s[4]:"",cad:s[5]==="wk"?"wk:"+wcDayFor(W.D,p.who):s[5],minutes:s[6],pts:kid?s[7]:0,stars:s[7],when:s[4],area:"animals",on:p.on&&!back,saved:false}; }
+    out.push(r); if(r.on){ W.put(r.who,r.cad,r.minutes); if(L[r.who]!==undefined) L[r.who]+=r.minutes*wcWeekly(r.cad); } });
+  return out; }
+function wcpPetsEnter(){ const J=hhJobs(), P=JSON.parse(JSON.stringify(wcpSavedPets())); let out=[];
+  PET_KINDS.forEach(function(k){ if(P[k[0]]) out=out.concat(wcpPetRows(k[0],P[k[0]],out,wcpPassed("pets"))); });
+  Object.keys(J).filter(function(id){ return id.indexOf("wt_pets_own_")===0&&J[id]; }).sort(function(a,b){ return (+J[a].ts||0)-(+J[b].ts||0)||(a<b?-1:1); })
+    .forEach(function(id){ const j=J[id]; out.push({id:id,kind:"own",emoji:j.emoji||"🐾",label:j.label,who:j.who,slot:j.slot,cad:j.cad||"daily",minutes:+j.minutes||5,pts:+j.pts||0,stars:+j.pts||0,area:"animals",on:j.status!=="retired",saved:true,own:true}); });
+  wcpPets=P; return out; }
+function wcpGo(scr){ if(!hsOn()) return; const q=wcpSeq(); wcpScr=q.indexOf(scr)>=0?scr:q[0]; wcpDraft=wcpScr==="pets"?wcpPetsEnter():wcpCareEnter(wcpScr.slice(5)); wcpEdit=-1; wcpOpen=true; wcOpen=false; hsOpen=false; hhRender(); }
+function wcpStart(){ if(!hsOn()) return; const S=hhSetupRec()||{}; wcpGo(S.step); }
+function wcpClose(){ wcpOpen=false; wcpDraft=null; wcpEdit=-1; wcpPets=null; hhRender(); }
+function wcpBack(){ const q=wcpSeq(), i=(wcpScr==="end")?q.length:q.indexOf(wcpScr); if(i<=0){ wcpOpen=false; wcpDraft=null; wcpPets=null; const w=wcSeq(); wcGo(w[w.length-1]); return; } wcpGo(q[i-1]); }
+// Next: this screen's one update, with the step it leads to
+function wcpSave(){ if(!hsOn()||!wcpOpen||!Array.isArray(wcpDraft)) return null; const u={}, q=wcpSeq(), i=q.indexOf(wcpScr), nx=q[i+1]||"grownups", J=hhJobs(), now=Date.now(), day=_hhIsoLocal(now), ord={};
+  if(i<0) return null;
+  const nextOrd=function(who,slot){ const k=who+"|"+slot; if(ord[k]===undefined) ord[k]=_hhNextOrder(who,slot); else ord[k]++; return ord[k]; };
+  wcpDraft.forEach(function(r){ const kid=wcIsKid(r.who), slot=kid?(SL_SLOTS.indexOf(r.slot)>=0?r.slot:(r.when||"chores")):"", P="household/jobs/"+r.id, j=J[r.id];
+    if(!r.on){ if(j&&j.status!=="retired"){ u[P+"/status"]="retired"; u[P+"/verdict"]="retire"; } return; }
+    const src=kid?{kind:"new"}:{kind:(r.who==="dad"?"dadChore":"momChore"),id:r.id}, pts=kid?Math.max(0,Math.min(500,+r.pts||0)):0;
+    if(!j){ const job={label:r.label,cad:r.cad,slot:slot,pts:pts,who:r.who,src:src,source:"walkthrough "+day,area:r.area,floor:"",room:"any",level:1,status:"active",verdict:"",note:"",order:nextOrd(r.who,slot),ts:now,emoji:r.emoji,minutes:r.minutes};
+      if(/^wk:/.test(job.cad)) job.from=day;
+      if(typeof rtDailyJoin==="function"&&rtDailyJoin(job)) job.from=rtDailyJoin(job);   // CHOREDAILY: a new daily starts today (as ＋ Add a chore)
+      u[P]=job; return; }
+    const set=function(f,v){ if(JSON.stringify(j[f])!==JSON.stringify(v)) u[P+"/"+f]=v; };
+    if(j.who!==r.who||j.slot!==slot){ set("who",r.who); set("src",src); set("slot",slot); set("order",nextOrd(r.who,slot)); }
+    set("label",r.label); set("cad",r.cad); set("minutes",r.minutes); set("pts",pts); if(j.status==="retired"){ set("status","active"); set("verdict",""); } });
+  if(wcpScr==="pets"){ const P=wcpPets||{}, seen={}; wcpDraft.forEach(function(r){ seen[r.id]=1; });
+    Object.keys(J).forEach(function(id){ const j=J[id], m=/^wt_pets_([a-z]+)_/.exec(id); if(!m||seen[id]||!j||j.status==="retired"||m[1]==="own"||P[m[1]]) return; u["household/jobs/"+id+"/status"]="retired"; u["household/jobs/"+id+"/verdict"]="retire"; });
+    if(JSON.stringify(P)!==JSON.stringify(wcpSavedPets())) u["household/meta/setup/pets"]=Object.keys(P).length?P:null; }
+  const S=hhSetupRec()||{}; if(S.step!==nx&&!wcpPassed(nx)) u["household/meta/setup/step"]=nx;   // the step only moves on: a second run leaves it where it is
+  if(Object.keys(u).length) _hsApply(u); if(nx==="grownups"){ wcpScr="end"; wcpDraft=null; wcpEdit=-1; hhRender(); } else wcpGo(nx); return u; }
+// taps (the draft only; nothing written until Next)
+function wcpTick(i){ if(!wcpDraft||!wcpDraft[i]) return; wcpDraft[i].on=!wcpDraft[i].on; hhRender(); }
+function wcpOpenLine(i){ wcpEdit=(wcpEdit===i)?-1:i; hhRender(); }
+function wcpSetWhen(i,w){ const r=wcpDraft&&wcpDraft[i]; if(!r||!WCP_WHEN.some(function(x){ return x[0]===w; })) return; r.slot=w; hhRender(); }
+function wcpSetWho(i,w){ const r=wcpDraft&&wcpDraft[i]; if(!r||wcpScr!=="pets"||(w!=="mom"&&w!=="dad"&&!wcIsKid(w))) return; r.who=w; r.pts=wcIsKid(w)?(r.stars||5):0; if(wcIsKid(w)&&!r.slot) r.slot=r.when||"chores"; r.on=true; hhRender(); }
+function wcpSetCad(i,c){ const r=wcpDraft&&wcpDraft[i]; if(!r||!WC_CADS.some(function(x){ return x[0]===c; })) return; r.cad=c; hhRender(); }
+// ⭐ − / + on a tapped self-care line (her answer to Q-A 2026-12-01: "i say no but the ability to add stars"): 0 to start, steps of 5,
+// 0–500 as a chore's stars on its card; saved in the row's pts, so the step pays on the morning / evening list as a starred chore does
+function wcpStars(i,dn){ const r=wcpDraft&&wcpDraft[i]; if(!r||wcpScr.indexOf("care:")!==0||!wcIsKid(r.who)) return; r.pts=Math.max(0,Math.min(500,(+r.pts||0)+dn)); hhRender(); }
+function wcpMin(i,dn){ const r=wcpDraft&&wcpDraft[i]; if(!r) return; r.minutes=Math.max(1,Math.min(120,(+r.minutes||0)+dn)); hhRender(); }
+// 🐾 the kinds: tick one → its lines; untick → its lines leave the screen (saved ones are retired on Next)
+function wcpPetKind(kind){ if(wcpScr!=="pets"||!wcpPets||!PET_STARTERS[kind]) return; if(wcpPets[kind]){ delete wcpPets[kind]; wcpDraft=wcpDraft.filter(function(r){ return r.kind!==kind; }); }
+  else { wcpPets[kind]={n:1,names:"",what:""}; const own=wcpDraft.filter(function(r){ return r.kind==="own"; }), rest=wcpDraft.filter(function(r){ return r.kind!=="own"; }); wcpDraft=rest.concat(wcpPetRows(kind,wcpPets[kind],rest),own); }
+  wcpEdit=-1; hhRender(); }
+function _wcpRelabel(kind){ const P=wcpPets[kind]; (wcpDraft||[]).forEach(function(r){ if(r.kind!==kind) return; const s=(PET_STARTERS[kind]||[]).find(function(x){ return "wt_pets_"+kind+"_"+x[0]===r.id; }); if(!s) return; const g=wcpPetLabel(kind,s,P); if(r.label===r.gen) r.label=g; r.gen=g; }); }
+function wcpPetN(kind,dn){ const P=wcpPets&&wcpPets[kind]; if(!P) return; P.n=Math.max(1,Math.min(20,(+P.n||1)+dn)); _wcpRelabel(kind); hhRender(); }
+function wcpPetNames(kind,v){ const P=wcpPets&&wcpPets[kind]; if(!P) return; P.names=String(v||"").trim().slice(0,80); _wcpRelabel(kind); hhRender(); }
+function wcpPetWhat(v){ const P=wcpPets&&wcpPets.other; if(!P) return; P.what=String(v||"").trim().slice(0,30); _wcpRelabel("other"); hhRender(); }
+// ＋ Another step (a kid's screen: that kid, morning, every day) · ＋ Another pet chore (the oldest kid with a grade, else Mom)
+function wcpOwnAdd(label){ if(!Array.isArray(wcpDraft)) return null; label=String(label||"").trim().slice(0,80);
+  if(!label){ if(typeof mwToast==="function") try{ mwToast("Give it a name first"); }catch(e){} return null; }
+  const pets=wcpScr==="pets", J=hhJobs(), kid=pets?"":wcpScr.slice(5), base=pets?"wt_pets_own_"+hhSlug(label).slice(0,48):wcIdOf("care_own",label,kid), used=function(id){ return !!J[id]||wcpDraft.some(function(r){ return r.id===id; }); };
+  let id=base, n=2; while(used(id)) id=base+"_"+(n++);
+  if(!pets) wcpDraft.push({id:id,emoji:"⭐",label:label,who:kid,slot:"morning",cad:"daily",minutes:2,pts:0,area:"health",on:true,saved:false,own:true});
+  else { const who=wcKids().filter(function(k){ return wcBand(k)!=null; }).sort(function(a,b){ return wcBand(b)-wcBand(a); })[0]||"mom", k=wcIsKid(who);
+    wcpDraft.push({id:id,kind:"own",emoji:"🐾",label:label,who:who,slot:k?"chores":"",when:"chores",cad:"daily",minutes:5,pts:k?[5,5,10,15,15][wcBand(who)]:0,stars:k?[5,5,10,15,15][wcBand(who)]:0,area:"animals",on:true,saved:false,own:true}); }
+  wcpEdit=wcpDraft.length-1; hhRender(); return id; }
+// ── drawing ──
+function wcpCadWord(c){ const D=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]; return /^wk:\d(,\d)+$/.test(c||"")?c.slice(3).split(",").map(function(x){ return D[+x]; }).join(", "):wcCadWord(c); }
+function wcpDone(){ const J=hhJobs(); let c=0, p=0; Object.keys(J).forEach(function(id){ const j=J[id]; if(!j||j.status==="retired") return; if(id.indexOf("wt_care_")===0) c++; else if(id.indexOf("wt_pets_")===0) p++; }); return {c:c,p:p}; }
+// the door from "selfcare" on (wcDoorHTML hands over here): {html} on the page, or {full:true, html} = the open screen
+function wcpDoorHTML(S){ if(!S) return null;
+  if(wcpOpen) return {full:true,html:wcpScreenHTML()};
+  if(hsOpen) return null;
+  if(S.step==="selfcare"){ const d=wcDone(), kids=wcKids().length;
+    return {html:_hsCard('<div style="font-size:14px;font-weight:800">✅ Your chores are set up: '+d.n+' chore'+(d.n===1?'':'s')+' in '+d.rooms+' room'+(d.rooms===1?'':'s')+'.</div><div style="font-size:12.5px;color:#475569;margin:4px 0 10px">Next: '+(kids?'every-day self-care for each child, then any animals.':'any animals.')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'+_hsBig("wcpStart()",kids?'Set up self-care and pets':'Set up pets',true)+_hhBtn("wcGo('room:"+(wcRooms()[0]||"")+"')",'✎ Go through the rooms again',false)+'</div>')}; }
+  if(wcpStepOn(S.step)) return {html:_hsCard('<div style="font-size:15px;font-weight:800">🪥 Self-care and pets are partly set up.</div><div style="font-size:13px;color:#475569;margin:4px 0 10px">Pick up where you left off.</div>'+_hsBig("wcpStart()",'Keep going',true))};
+  if(S.step==="grownups"){ const d=wcpDone();
+    return {html:_hsCard('<div style="font-size:14px;font-weight:800">✅ Self-care and pets are set up: '+d.c+' self-care step'+(d.c===1?'':'s')+', '+d.p+' pet chore'+(d.p===1?'':'s')+'.</div><div style="font-size:12.5px;color:#475569;margin:4px 0 8px">More comes next. For now you can add or change one with ＋ Add a chore or ✎ on any chore.</div><div style="display:flex;gap:8px;flex-wrap:wrap">'+_hhBtn("wcpGo('"+wcpSeq()[0]+"')",'✎ Go through self-care and pets again',false)+_hhBtn("wcGo('room:"+(wcRooms()[0]||"")+"')",'✎ Go through the rooms again',false)+'</div>')}; }
+  return null; }
+function wcpLineHTML(r,i){ const kid=wcIsKid(r.who), open=wcpEdit===i, pets=wcpScr==="pets";
+  const meta=(pets?esc(hhWhoName(r.who))+' · ':'')+(kid&&r.slot?esc(r.slot==="evening"?"Bedtime":r.slot==="morning"?"Morning":"Chores")+' · ':'')+esc(wcpCadWord(r.cad))+' · '+r.minutes+' min'+(kid&&r.pts?' · '+r.pts+' ⭐':'');
+  let h='<div style="border-top:1px solid #eef2f0;padding:6px 0"><div style="display:flex;align-items:center;gap:8px">'
+    +'<button onclick="wcpTick('+i+')" aria-label="Tick" style="font-size:20px;background:none;border:none;cursor:pointer;padding:2px">'+(r.on?'☑':'☐')+'</button>'
+    +'<div onclick="wcpOpenLine('+i+')" style="flex:1;cursor:pointer;'+(r.on?'':'opacity:.55')+'"><div style="font-size:14px;font-weight:700">'+esc(r.emoji+' '+r.label)+'</div><div style="font-size:12px;color:#475569">'+meta+' <span style="color:#2B7A78">'+(open?'▾':'✎')+'</span></div></div></div>';
+  if(open){ const lab=function(t,m){ return '<div style="font-size:11px;font-weight:800;color:#6b6560;margin:'+(m||8)+'px 0 3px">'+t+'</div>'; }, row=function(x){ return '<div style="display:flex;gap:5px;flex-wrap:wrap">'+x+'</div>'; };
+    h+='<div style="padding:6px 0 4px 34px">'
+      +(pets?lab('WHO',0)+row(wcKids().concat(["mom","dad"]).map(function(w){ return _hsChip(r.who===w,esc(hhWhoName(w)),"wcpSetWho("+i+",'"+w+"')"); }).join(''))
+            :lab('WHEN',0)+row(WCP_WHEN.map(function(w){ return _hsChip(r.slot===w[0],w[1],"wcpSetWhen("+i+",'"+w[0]+"')"); }).join('')))
+      +lab('HOW OFTEN')+row(WC_CADS.map(function(c){ return _hsChip(r.cad===c[0],esc(c[1]),"wcpSetCad("+i+",'"+c[0]+"')"); }).join(''))
+      +lab('MINUTES')+'<div style="display:flex;align-items:center;gap:8px">'+_hhBtn("wcpMin("+i+",-1)",'−',false)+'<span style="font-size:15px;font-weight:800;min-width:30px;text-align:center">'+r.minutes+'</span>'+_hhBtn("wcpMin("+i+",1)",'+',false)+'</div>'
+      +(!pets&&kid?lab('STARS')+'<div style="display:flex;align-items:center;gap:8px">'+_hhBtn("wcpStars("+i+",-5)",'−',false)+'<span style="font-size:15px;font-weight:800;min-width:30px;text-align:center">'+(+r.pts||0)+' ⭐</span>'+_hhBtn("wcpStars("+i+",5)",'+',false)+'</div>':'')+'</div>'; }
+  return h+'</div>'; }
+function wcpScreenHTML(){ let top="", body="", tag="🪥 Self-care"; const q=wcpSeq(), d=wcpDraft||[];
+  if(wcpScr==="end"){ const x=wcpDone(); tag="🐾 Self-care and pets"; top="✅ Self-care and pets are set up";
+    body='<div style="font-size:14px;color:#334155;line-height:1.5">'+x.c+' self-care step'+(x.c===1?'':'s')+', '+x.p+' pet chore'+(x.p===1?'':'s')+'.<br>More comes next. For now you can add or change one with ＋ Add a chore or ✎ on any chore.</div>'; }
+  else if(wcpScr==="pets"){ const P=wcpPets||{}, any=Object.keys(P).length; tag="🐾 Pets"; top="Any animals?";
+    body='<div style="font-size:13px;color:#475569;margin-bottom:6px">Tick every kind you have'+(any?'':', or tap Next if none')+'.</div><div style="display:flex;gap:5px;flex-wrap:wrap">'+PET_KINDS.map(function(k){ return _hsChip(!!P[k[0]],k[1]+' '+esc(k[2]),"wcpPetKind('"+k[0]+"')"); }).join('')+'</div>';
+    PET_KINDS.forEach(function(k){ const p=P[k[0]]; if(!p) return;
+      body+='<div style="margin-top:12px;padding-top:8px;border-top:2px solid #e6f0ee"><div style="font-size:14px;font-weight:800">'+k[1]+' '+esc(k[0]==="other"&&p.what?p.what:k[2])+'</div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px">'
+        +(k[0]==="other"?'<input value="'+esc(p.what||"")+'" placeholder="What kind? (goats, frogs…)" onchange="wcpPetWhat(this.value)" style="'+_HS_IN+';width:170px">':'')
+        +'<span style="font-size:12.5px;color:#475569">How many</span>'+_hhBtn("wcpPetN('"+k[0]+"',-1)",'−',false)+'<b>'+(+p.n||1)+'</b>'+_hhBtn("wcpPetN('"+k[0]+"',1)",'+',false)
+        +'<input value="'+esc(p.names||"")+'" placeholder="Their names (optional)" onchange="wcpPetNames(\''+k[0]+'\',this.value)" style="'+_HS_IN+';flex:1;min-width:150px"></div>'
+        +d.map(function(r,i){ return r.kind===k[0]?wcpLineHTML(r,i):""; }).join('')+'</div>'; });
+    const own=d.map(function(r,i){ return r.kind==="own"?wcpLineHTML(r,i):""; }).join('');
+    if(own) body+='<div style="margin-top:12px;padding-top:8px;border-top:2px solid #e6f0ee"><div style="font-size:14px;font-weight:800">🐾 Your own</div>'+own+'</div>';
+    if(any||own) body+='<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:10px"><input id="wcp-own" placeholder="Another pet chore" style="'+_HS_IN+';flex:1;min-width:150px">'+_hhBtn("wcpOwnAdd(document.getElementById('wcp-own').value)",'＋ Add a pet chore',false)+'</div>'; }
+  else { const kid=wcpScr.slice(5), g=wcGradeWord(kid), n=q.indexOf(wcpScr)+1;
+    tag="🪥 Self-care · child "+n+" of "+(q.length-1); top=esc(hhWhoName(kid))+(g?' <span style="font-size:13px;color:#475569;font-weight:600">· '+esc(g)+'</span>':'');
+    body=(g?'<div style="font-size:13px;color:#475569;margin-bottom:4px">Every-day steps for '+esc(g)+'. Untick any. Tap a line to change when, how often or minutes.</div>'
+           :'<div style="font-size:13px;color:#92400e;background:#fffbeb;border-radius:10px;padding:8px 10px;margin-bottom:6px">Add '+esc(hhWhoName(kid))+'’s grade so the right steps can be suggested. You can add your own below.<div style="margin-top:6px">'+_hhBtn("wcpClose();wcFamily()",'Open the Family page',false)+'</div></div>')
+      +['morning','evening'].map(function(sl){ const x=d.map(function(r,i){ return r.slot===sl?wcpLineHTML(r,i):""; }).join(''); return x?'<div style="font-size:12px;font-weight:800;color:#2B7A78;margin-top:8px">'+(sl==="morning"?'🌅 Morning':'🌙 Bedtime')+'</div>'+x:''; }).join('')
+      +'<div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;margin-top:10px"><input id="wcp-own" placeholder="Another step" style="'+_HS_IN+';flex:1;min-width:150px">'+_hhBtn("wcpOwnAdd(document.getElementById('wcp-own').value)",'＋ Another step',false)+'</div>'; }
+  const bar='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:14px">'+_hsBig("wcpBack()",'← Back',false)+(wcpScr==="end"?_hsBig("wcpClose()",'Done',true):'<span style="flex:1"></span>'+_hhBtn("wcpClose()",'Do this later',false,'#64748b')+_hsBig("wcpSave()",'Next →',true))+'</div>';
+  return '<div style="max-width:560px">'+_hsCard('<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:#2B7A78">'+tag+'</div><div style="font-size:18px;font-weight:800;margin:4px 0 8px">'+top+'</div>'+body+bar)+'</div>'; }
+// NFCARE_END
 // ── end of house.js — the flag below tells index.html the whole file ran (haLazyReady) ──
 if(typeof window!=="undefined") window._haLazy_house=true;
