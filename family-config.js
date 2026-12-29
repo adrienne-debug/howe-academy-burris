@@ -27,6 +27,7 @@ window.HA_FAMILY = {
     messagingSenderId:"796707224599",
     appId:"1:796707224599:web:02383042ce55b9ca087052"
   },
+  quickFeedback: true,   // 💬 QUICKFB: the New tag, the two-tap ask and Send feedback on Mom's Day (quickfb.js)
   roster: [
     {id:"zuri", name:"Zuri", color:"#5b3a8c", badge:"#ede9fe", schoolAge:true,
      notebook:{template:"first", gradeLabel:"2nd"}},
